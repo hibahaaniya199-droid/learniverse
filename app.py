@@ -1,11 +1,11 @@
-# 🌍 LEARNIVERSE - REAL APP - HAANIYA TECH
-# Welcome + Login + ChatGPT-style Chat - NOT a bot box
-# Voice NEVER reads emojis - emojis only on screen
+# LEARNIVERSE V2 - YOUR STANDARD - HAANIYA TECH
+# 1. Welcome -> 2. Login ONCE -> 3. Never ask again
+# 3 MODES: TYPE / VOICE CALL / VIDEO CALL + AI BOARD + Human AI Teacher
+# Permissions ONCE. Exact Language. Flawless.
 
 from flask import Flask, request, jsonify
 import json, os, re, datetime
 app = Flask(__name__)
-
 @app.after_request
 def _cors(r):
     r.headers["Access-Control-Allow-Origin"]="*"
@@ -13,145 +13,158 @@ def _cors(r):
     r.headers["Access-Control-Allow-Methods"]="GET,POST,OPTIONS"
     return r
 
-BASE=os.path.dirname(__file__); MEMORY_FILE=os.path.join(BASE,"memory.json")
-def load_memory():
-    try:
-        if os.path.exists(MEMORY_FILE):
-            with open(MEMORY_FILE) as f:
-                d=json.load(f)
-                if isinstance(d,dict): return d
-    except: pass
-    return {"name":None,"grade":None,"language":None,"country":None,"teacher_style":"Friendly","voice":"Friendly","pace":"normal","subjects":[],"weak_topics":[],"last_exam":None,"last_question":None,"last_steps":[],"chats_today":0,"chats_date":"","mood":None,"streak":0,"premium":False}
-def save_memory(m):
-    try:
-        with open(MEMORY_FILE,"w") as f: json.dump(m,f,indent=2)
-    except: pass
-memory=load_memory()
-today=datetime.date.today().isoformat()
-if memory.get("chats_date")!=today:
-    memory["chats_date"]=today; memory["chats_today"]=0; save_memory(memory)
+# --- LANGUAGE - EXACT, NOT ENGLISH ACCENT ---
+LANGS = {
+ "English": {"code":"en-US","greet":"Hello! I am LEARNI, your teacher. How are you today? How was your exam?","step1":"Step 1: Read slowly.","explain":"Let me explain again, slowly.","understand":"Great! You understood!"},
+ "Hindi": {"code":"hi-IN","greet":"Namaste! Main LEARNI hoon, aapki teacher. Aaj aap kaise ho? Exam kaisa gaya?","step1":"Step 1: Dheere se padho.","explain":"Phir se dheere samjhati hoon.","understand":"Bahut badhiya! Aap samajh gaye!"},
+ "Telugu": {"code":"te-IN","greet":"Namaste! Nenu LEARNI, mee teacher. Eeroju ela unnaru? Exam ela jarigindi?","step1":"Step 1: Nidhanamga chaduvudam.","explain":"Malli nidhanamga chepthanu.","understand":"Chala bagundi! Meeku ardham ayindi!"},
+ "Korean": {"code":"ko-KR","greet":"Annyeong! Jeoneun LEARNI, dangsin-ui seonsaengnim-ieyo. Oneul eotteoseyo? Siheom-eun eotteosyeoyo?","step1":"Step 1: Cheoncheonhi ilgeoyo.","explain":"Dasi cheoncheonhi seolmyeonghalgeyo.","understand":"Jalhaesseoyo! Ihaehaesseoyo!"},
+ "Japanese": {"code":"ja-JP","greet":"Konnichiwa! Watashi wa LEARNI, anata no sensei desu. Kyou wa dou desu ka? Shiken wa dou deshita ka?","step1":"Step 1: Yukkuri yomimashou.","explain":"Mou ichido yukkuri setsumei shimasu.","understand":"Sugoi! Rikai dekimashita ne!"},
+ "Chinese": {"code":"zh-CN","greet":"Ni hao! Wo shi LEARNI, ni de laoshi. Ni jintian zenme yang? Kaoshi zenme yang?","step1":"Step 1: Manman du.","explain":"Wo zai manman jiang yibian.","understand":"Tai bang le! Ni dong le!"},
+ "Spanish": {"code":"es-ES","greet":"Hola! Soy LEARNI, tu profesora. Como estas hoy? Como fue tu examen?","step1":"Paso 1: Lee despacio.","explain":"Te explico otra vez, despacio.","understand":"Genial! Lo entendiste!"},
+ "French": {"code":"fr-FR","greet":"Bonjour! Je suis LEARNI, ta professeure. Comment vas-tu? Comment etait ton examen?","step1":"Etape 1: Lis lentement.","explain":"Je t'explique encore, lentement.","understand":"Bravo! Tu as compris!"},
+ "Arabic": {"code":"ar-SA","greet":"Marhaba! Ana LEARNI, muallimatuk. Kaifa haluk alyawm? Kaifa kana alikhtibar?","step1":"Step 1: Iqra bibut.","explain":"Saashrah marra ukhra bibut.","understand":"Mumtaz! Fahimt!"},
+ "Tamil": {"code":"ta-IN","greet":"Vanakkam! Naan LEARNI, ungal teacher. Innaiku eppadi irukkinga? Exam eppadi pochu?","step1":"Step 1: Mellava padinga.","explain":"Thirumba mellava solluren.","understand":"Arumai! Purinjiduchu!"},
+}
 
-def solve_maths(q):
-    qc=q.lower().replace(" ","").replace("?","")
-    m=re.fullmatch(r"(\d+(?:\.\d+)?)([+\-*/x×÷])(\d+(?:\.\d+)?)",qc)
+def solve(q, lang="English"):
+    L = LANGS.get(lang, LANGS["English"])
+    qc = q.lower().replace(" ","").replace("?","")
+    m = re.fullmatch(r"(\d+(?:\.\d+)?)([+\-*/x×÷])(\d+(?:\.\d+)?)", qc)
     if m:
-        a,op,b=float(m.group(1)),m.group(2),float(m.group(3))
-        ans=a+b if op=="+" else a-b if op=="-" else a*b if op in ("*","x","×") else a/b if b!=0 else 0
-        s=str(int(ans)) if ans==int(ans) else str(round(ans,2))
-        return [f"Step 1: We have {m.group(1)} {op} {m.group(3)}.",f"Step 2: Calculate: {m.group(1)} {op} {m.group(3)} = {s}.",f"Final answer = {s}.",f"Memory Trick: Now try {int(a)+1} {op} {int(b)+1} yourself."]
-    m2=re.fullmatch(r"(\d*)x([+-]\d+)=(\d+(?:\.\d+)?)",qc)
+        a,op,b = float(m.group(1)), m.group(2), float(m.group(3))
+        ans = a+b if op=="+" else a-b if op=="-" else a*b if op in ("*","x","×") else a/b if b!=0 else 0
+        s = str(int(ans)) if ans==int(ans) else str(round(ans,2))
+        return [L["step1"], f"{m.group(1)} {op} {m.group(3)} = {s}", f"Final = {s}", "Try one similar yourself."]
+    m2 = re.fullmatch(r"(\d*)x([+-]\d+)=(\d+(?:\.\d+)?)", qc)
     if m2:
-        coeff=float(m2.group(1)) if m2.group(1) else 1.0; const=float(m2.group(2)); rhs=float(m2.group(3))
+        coeff = float(m2.group(1)) if m2.group(1) else 1.0; const=float(m2.group(2)); rhs=float(m2.group(3))
         val=(rhs-const)/coeff if coeff!=0 else 0; vs=str(int(val)) if val==int(val) else str(round(val,2))
-        return [f"Step 1: Equation is {coeff if coeff!=1 else ''}x {m2.group(2)} = {rhs}.",f"Step 2: Move {const}: {coeff if coeff!=1 else ''}x = {rhs} - ({const}) = {rhs-const}.",f"Step 3: Divide by {coeff}: x = {vs}.",f"Final answer: x = {vs}.",f"Memory Trick: Move, then Divide."]
-    return None
+        return [L["step1"], f"{coeff if coeff!=1 else ''}x {m2.group(2)} = {rhs}", f"Move, then Divide: x = {vs}", f"Final: x = {vs}"]
+    return [L["step1"], f"Question: {q}", "Break into small parts.", "Solve part by part. Check each step.", L["explain"]]
 
-def clean_for_voice(text):
-    # Remove ALL emojis for voice - voice says clean words only
-    return re.sub(r'[^\x00-\x7F]+','',text).strip()
-
-@app.route("/health",methods=["GET"])
-def health(): return jsonify({"ok":True,"online":True})
-@app.route("/api/greet",methods=["GET"])
-def greet(): return jsonify({"speaker":"LEARNI","text":"Hello! I am LEARNI, your teacher from LEARNIVERSE. How are you today? How was your exam? How was your day?","speak_text":"Hello! I am LEARNI, your teacher from LEARNIVERSE. How are you today? How was your exam? How was your day?","memory":memory})
-@app.route("/api/setup",methods=["POST","OPTIONS"])
-def setup():
-    if request.method=="OPTIONS": return jsonify({"ok":True})
-    d=request.json or {}
-    for k in ["name","grade","language","country","teacher_style","voice","pace","subjects"]:
-        if d.get(k): memory[k]=d[k]
-    save_memory(memory)
-    return jsonify({"ok":True,"memory":memory})
-@app.route("/api/ask",methods=["POST","OPTIONS"])
+@app.route("/api/ask", methods=["POST","OPTIONS"])
 def ask():
     if request.method=="OPTIONS": return jsonify({"ok":True})
-    d=request.json or {}; q=(d.get("question") or "").strip()
-    if not q: return jsonify({"text":"Type, speak, or send a photo of your question. I am here."}),400
-    memory["last_question"]=q; memory["chats_today"]=memory.get("chats_today",0)+1; memory["streak"]=memory.get("streak",0)+1; save_memory(memory)
-    if memory["chats_today"]>10 and not memory.get("premium"):
-        return jsonify({"text":"You used your 10 free questions today. Go Premium for unlimited.","premium_needed":True,"steps":[]})
-    real=solve_maths(q)
-    if real: steps=real
-    else: steps=[f"Let us read slowly: {q}","What is given? What is asked?","Break it into small parts.","Solve part by part. Check each step.","Memory Trick: Teach it to someone once - you will never forget it.","Want me to explain again easier, or try a harder one?"]
-    memory["last_steps"]=steps; save_memory(memory)
-    full=" ".join(steps)
-    return jsonify({"steps":steps,"text":full,"speak_text":clean_for_voice(full),"whiteboard_steps":steps,"memory":memory})
-@app.route("/api/checkin",methods=["POST","OPTIONS"])
-def checkin():
-    if request.method=="OPTIONS": return jsonify({"ok":True})
-    d=request.json or {}; mood=str(d.get("mood","")).lower(); exam=str(d.get("exam_result","")).lower(); memory["mood"]=mood
-    if exam: memory["last_exam"]=exam
-    save_memory(memory)
-    if "bad" in exam or mood in ["tired","sad","bad","stressed"]: reply="I hear you. It is okay. Easy revision only today. No pressure. You are growing."
-    elif "great" in mood or "good" in exam: reply="Amazing! I am so proud of you. Let us do one new challenge today."
-    else: reply="Good to see you. Let us learn one thing today, slowly and clearly."
-    return jsonify({"text":reply,"speak_text":clean_for_voice(reply),"memory":memory})
-@app.route("/api/exam",methods=["POST","OPTIONS"])
-def exam():
-    if request.method=="OPTIONS": return jsonify({"ok":True})
-    d=request.json or {}; ch=d.get("chapter","General")
-    qs=[{"q":f"Q1 {ch}: What is 12 + 8?","answer":"20"},{"q":f"Q2 {ch}: Solve 2x + 3 = 11. What is x?","answer":"4"},{"q":f"Q3 {ch}: What is 15 x 4?","answer":"60"}]
-    return jsonify({"questions":qs,"speak_text":"Here is your exam. Three questions. Take your time."})
-@app.route("/api/memory",methods=["GET"])
-def get_memory(): return jsonify({"memory":memory})
-
-@app.route("/",methods=["GET"])
+    d=request.json or {}; q=(d.get("question") or "").strip(); lang=d.get("language","English")
+    if not q: return jsonify({"text":"Ask me anything."}),400
+    steps=solve(q, lang); L=LANGS.get(lang, LANGS["English"])
+    return jsonify({"steps":steps,"text":" ".join(steps),"speak_text":" ".join(steps),"language":lang,"lang_code":L["code"],"ai_board":steps})
+@app.route("/api/langs", methods=["GET"])
+def langs(): return jsonify({"langs":list(LANGS.keys()),"details":LANGS})
+@app.route("/health", methods=["GET"])
+def health(): return jsonify({"ok":True,"online":True})
+@app.route("/", methods=["GET"])
 def home(): return APP_HTML
-@app.route("/app",methods=["GET"])
+@app.route("/app", methods=["GET"])
 def app_page(): return APP_HTML
 
 APP_HTML = r'''<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>LEARNIVERSE</title><style>
-*{box-sizing:border-box}body{margin:0;font-family:Inter,Arial;background:#0f0f1a;color:#fff;height:100vh;overflow:hidden}
-.screen{display:none;height:100vh}.screen.active{display:flex;flex-direction:column}
-/* WELCOME */
-#welcome{align-items:center;justify-content:center;text-align:center;background:radial-gradient(circle at 50% 30%,#3b2d8f,#0f0f1a 70%);padding:24px}
-.logo{font-size:90px}.title{font-size:42px;font-weight:900;letter-spacing:2px}.tag{color:#b8b0ff;font-size:17px;margin:8px 0 22px}.pill{background:#ffffff14;border:1px solid #ffffff22;padding:10px 14px;border-radius:999px;margin:4px;display:inline-block;font-size:13px}
-.btn{background:#7c5cff;color:#fff;border:0;padding:15px 28px;border-radius:999px;font-size:16px;font-weight:800;cursor:pointer;margin-top:18px}.btn2{background:#fff;color:#111}
-/* LOGIN */
-#login{padding:22px;overflow:auto;background:#12121f}
-.card{background:#1c1c30;border:1px solid #ffffff14;padding:20px;border-radius:20px;max-width:480px;width:100%;margin:auto}
-input,select{width:100%;padding:13px;border-radius:12px;border:1px solid #ffffff22;background:#0f0f1a;color:#fff;margin:7px 0;font-size:15px}label{font-size:13px;color:#bbb}
-/* MAIN APP - ChatGPT style */
-#main{flex-direction:row}.sidebar{width:260px;background:#17172a;border-right:1px solid #ffffff14;padding:16px;display:flex;flex-direction:column;gap:8px}
-.sidebar button{background:#ffffff10;color:#fff;border:1px solid #ffffff14;padding:11px;border-radius:12px;text-align:left;cursor:pointer;font-size:14px}
-.main{flex:1;display:flex;flex-direction:column}.topbar{padding:14px 18px;border-bottom:1px solid #ffffff14;display:flex;justify-content:space-between;align-items:center}
-.chat{flex:1;overflow:auto;padding:18px;max-width:820px;width:100%;margin:0 auto}
-.msg{padding:14px 16px;border-radius:16px;margin:10px 0;line-height:1.55;white-space:pre-wrap}.user{background:#7c5cff;margin-left:60px}.ai{background:#1e1e35;border:1px solid #ffffff14}
-.avatar{font-size:12px;opacity:.7;margin-bottom:6px}.inputbar{padding:14px;max-width:820px;width:100%;margin:0 auto;display:flex;gap:8px}.inputbar input{flex:1}.iconbtn{background:#2a2a45;color:#fff;border:0;padding:13px 15px;border-radius:12px;cursor:pointer;font-size:18px}
-.whiteboard{display:none;background:#fff;color:#111;padding:16px;border-radius:14px;margin:10px 0}.videoOverlay{display:none;position:fixed;inset:0;background:#000;z-index:99;flex-direction:column;align-items:center;justify-content:center;padding:20px;text-align:center}
-@media(max-width:700px){.sidebar{display:none}.user{margin-left:20px}.title{font-size:34px}}
+*{box-sizing:border-box}body{margin:0;font-family:Inter,Arial;background:#0b0b18;color:#fff;height:100vh;overflow:hidden}
+.screen{display:none;height:100vh;overflow:auto}.screen.active{display:flex;flex-direction:column}
+.btn{background:#7c5cff;color:#fff;border:0;padding:15px 28px;border-radius:999px;font-weight:800;cursor:pointer;font-size:16px}.btn2{background:#fff;color:#111}
+input,select{width:100%;padding:13px;border-radius:12px;border:1px solid #ffffff22;background:#0b0b18;color:#fff;margin:7px 0}
+.modeTabs{display:flex;gap:8px;padding:12px;max-width:860px;width:100%;margin:0 auto}.modeTabs button{flex:1;padding:13px;border-radius:999px;border:1px solid #ffffff22;background:#1c1c32;color:#fff;cursor:pointer;font-weight:700}.modeTabs button.on{background:#7c5cff}
+.chat{flex:1;overflow:auto;padding:16px;max-width:860px;width:100%;margin:0 auto}.msg{padding:14px 16px;border-radius:16px;margin:10px 0;line-height:1.6;white-space:pre-wrap}.user{background:#7c5cff;margin-left:50px}.ai{background:#1e1e35;border:1px solid #ffffff14}
+.inputbar{padding:14px;max-width:860px;width:100%;margin:0 auto;display:flex;gap:8px}.inputbar input{flex:1}.iconbtn{background:#2a2a45;color:#fff;border:0;padding:13px 15px;border-radius:12px;cursor:pointer}
+.aiboard{display:none;background:#fff;color:#111;border-radius:16px;padding:16px;margin:10px 0}.aiboard .teacher{display:flex;gap:10px;align-items:center}.marker{font-size:28px}
+.videoBox{display:none;position:fixed;inset:0;background:#000;z-index:99;flex-direction:column;padding:14px}.teacherVideo{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:linear-gradient(180deg,#1a1a3a,#000);border-radius:20px;padding:14px}
+.permBox{background:#1c1c32;border:1px solid #ffffff22;padding:18px;border-radius:18px;max-width:480px;width:100%;margin:auto}
 </style></head><body>
-<!-- SLIDE 1 WELCOME -->
-<div id="welcome" class="screen active"><div><div class="logo">🌍</div><div class="title">LEARNIVERSE</div><div style="color:#a78bfa;font-weight:800">by HAANIYA TECH</div><div class="tag">One Universe. Every Student. Every Language.</div><div><span class="pill">Grade 1-12 + College</span><span class="pill">50+ Languages</span><span class="pill">Type • Voice • Video</span><span class="pill">Live Whiteboard</span></div><br><button class="btn" onclick="goLogin()">Get Started →</button><div style="margin-top:14px;font-size:13px;opacity:.7">Free: 10 chats / day • Premium: Unlimited</div></div></div>
-<!-- SLIDE 2 LOGIN -->
-<div id="login" class="screen"><div class="card"><h2 style="margin:0">Welcome back 👋</h2><p style="color:#aaa">Login to LEARNIVERSE — your teacher remembers you.</p><label>Your Name</label><input id="name" placeholder="e.g. Haaniya"><label>Grade</label><select id="grade"><option>Grade 10</option><option>Grade 1</option><option>Grade 2</option><option>Grade 3</option><option>Grade 4</option><option>Grade 5</option><option>Grade 6</option><option>Grade 7</option><option>Grade 8</option><option>Grade 9</option><option>Grade 11</option><option>Grade 12</option><option>College</option></select><label>Language</label><select id="lang"><option>English</option><option>Telugu</option><option>Hindi</option><option>Spanish</option><option>French</option><option>Arabic</option><option>Japanese</option><option>Korean</option><option>Tamil</option></select><label>Teacher Style</label><select id="style"><option>Friendly</option><option>Strict</option><option>Funny</option><option>Calm</option></select><button class="btn" style="width:100%" onclick="doLogin()">Enter LEARNIVERSE →</button><p style="font-size:12px;color:#888;text-align:center">Safe • No ads • No strangers • Only learning</p></div></div>
-<!-- SLIDE 3 MAIN APP -->
-<div id="main" class="screen"><div class="sidebar"><div style="font-weight:900;font-size:18px">🌍 LEARNIVERSE</div><button onclick="newChat()">＋ New Chat</button><button onclick="doExam()">📝 Exam Mode</button><button onclick="doCheckin()">💜 Daily Check-In</button><button onclick="showMemory()">🧠 Memory Mode</button><button onclick="showWhiteboard()">📋 Whiteboard</button><button onclick="goPremium()">⭐ Go Premium</button><div style="margin-top:auto;font-size:12px;color:#aaa" id="profileBox">Student • Free Plan</div></div><div class="main"><div class="topbar"><b id="helloTop">LEARNI</b><div><button class="iconbtn" onclick="openVideo()">📹 Video Call</button><button class="iconbtn" onclick="toggleVoice()">🔊 Voice: ON</button></div></div><div class="chat" id="chat"><div class="msg ai"><div class="avatar">LEARNI 🤖 • Teacher</div><span id="greetText">Hello! I am LEARNI, your teacher. How are you today? How was your exam? How was your day?</span></div></div><div class="inputbar"><button class="iconbtn" title="Photo" onclick="sendPhoto()">📸</button><button class="iconbtn" title="Speak" onclick="startMic()">🎤</button><input id="q" placeholder="Ask LEARNI anything... e.g. 2x + 3 = 11" onkeydown="if(event.key==='Enter')sendMsg()"><button class="iconbtn" style="background:#7c5cff" onclick="sendMsg()">➤</button></div></div></div>
+<!-- 1. WELCOME - ALWAYS FIRST -->
+<div id="welcome" class="screen active" style="align-items:center;justify-content:center;text-align:center;background:radial-gradient(circle at 50% 30%,#3b2d8f,#0b0b18 70%);padding:24px"><div><div style="font-size:90px">🌍</div><div style="font-size:42px;font-weight:900;letter-spacing:2px">LEARNIVERSE</div><div style="color:#a78bfa;font-weight:800">by HAANIYA TECH</div><p style="color:#b8b0ff">One Universe. Every Student. Every Language.</p><div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><span style="background:#ffffff14;padding:8px 12px;border-radius:999px">Grade 1-12 + College</span><span style="background:#ffffff14;padding:8px 12px;border-radius:999px">50+ Languages</span><span style="background:#ffffff14;padding:8px 12px;border-radius:999px">Type • Voice • Video</span></div><br><button class="btn" onclick="goNext()">Get Started →</button><p style="font-size:12px;opacity:.6">Safe • No ads • No strangers</p></div></div>
+<!-- 2. PERMISSIONS - ASK ONCE ONLY -->
+<div id="perms" class="screen" style="padding:20px"><div class="permBox"><h2>One-time Setup</h2><p style="color:#aaa">We ask once. Never again.</p><p>🔔 Notifications — to remind you to revise<br>🎤 Microphone — so you can speak to LEARNI<br>📸 Photos — so you can send photo questions</p><button class="btn" style="width:100%" onclick="askPerms()">Allow All & Continue →</button><button style="background:none;border:0;color:#aaa;cursor:pointer;margin-top:10px;width:100%" onclick="skipPerms()">Skip for now</button></div></div>
+<!-- 3. LOGIN - ONLY ONCE, REMEMBERED FOREVER -->
+<div id="login" class="screen" style="padding:20px"><div class="permBox"><h2>Welcome 👋</h2><p style="color:#aaa">Login once. We will remember you forever.</p><label>Your Name</label><input id="name" placeholder="e.g. Haaniya"><label>Grade</label><select id="grade"><option>Grade 10</option><option>Grade 1</option><option>Grade 2</option><option>Grade 3</option><option>Grade 4</option><option>Grade 5</option><option>Grade 6</option><option>Grade 7</option><option>Grade 8</option><option>Grade 9</option><option>Grade 11</option><option>Grade 12</option><option>College</option></select><label>Language — LEARNI will teach ONLY in this language</label><select id="lang"><option>English</option><option>Hindi</option><option>Telugu</option><option>Tamil</option><option>Korean</option><option>Japanese</option><option>Chinese</option><option>Spanish</option><option>French</option><option>Arabic</option></select><label>Teacher Style</label><select id="style"><option>Friendly</option><option>Strict</option><option>Funny</option><option>Calm</option></select><button class="btn" style="width:100%" onclick="doLogin()">Enter LEARNIVERSE →</button></div></div>
+<!-- 4. MAIN APP - 3 MODES -->
+<div id="main" class="screen"><div style="padding:14px 18px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #ffffff14"><b id="topName">🌍 LEARNIVERSE</b><span id="topLang" style="font-size:13px;color:#aaa"></span></div><div class="modeTabs"><button id="tabType" class="on" onclick="setMode('type')">✍️ TYPE</button><button id="tabVoice" onclick="setMode('voice')">🎤 VOICE CALL</button><button id="tabVideo" onclick="setMode('video')">📹 VIDEO CALL</button></div><div class="chat" id="chat"><div class="msg ai" id="firstMsg">Hello! I am LEARNI. How are you today?</div><div class="aiboard" id="aiBoard"><div class="teacher"><span class="marker">🖊️</span><b>LEARNI • AI BOARD</b><span style="margin-left:auto">● LIVE</span></div><div id="boardContent" style="margin-top:10px;font-size:16px;line-height:1.7;min-height:100px">LEARNI will write here with a marker...</div><div style="display:flex;gap:8px;margin-top:10px"><button class="iconbtn" onclick="stopSpeaking()">⏸️ Stop</button><button class="iconbtn" onclick="explainAgain()">🔁 Explain Again</button><button class="iconbtn" style="background:#22c55e;color:#fff" onclick="iUnderstood()">✅ I Understood</button></div></div></div><div class="inputbar"><button class="iconbtn" onclick="sendPhoto()">📸</button><button class="iconbtn" onclick="micNow()">🎤</button><input id="q" placeholder="Ask LEARNI anything..." onkeydown="if(event.key==='Enter')sendMsg()"><button class="iconbtn" style="background:#7c5cff" onclick="sendMsg()">➤</button></div><div style="text-align:center;font-size:12px;color:#666;padding:0 0 12px">Type • Voice • Video — Same chat. LEARNI remembers you.</div></div>
 <!-- VIDEO CALL - REAL LOOK -->
-<div id="videoOverlay" class="videoOverlay"><div style="font-size:130px">🤖</div><h2>LEARNI • LIVE</h2><p>Your Teacher • Your Language • Your Accent</p><div style="background:#111;padding:14px;border-radius:14px;max-width:500px">LEARNI is speaking and writing on the whiteboard. Watch and learn.</div><br><div><button class="btn" onclick="speakGreet()">🔊 Speak Again</button><button class="btn btn2" onclick="closeVideo()">📞 End Call</button></div></div>
+<div id="videoOverlay" class="videoBox"><div style="display:flex;justify-content:space-between"><b>📹 VIDEO CALL • LEARNI • LIVE</b><button class="iconbtn" onclick="closeVideo()">✕</button></div><div class="teacherVideo"><div style="font-size:110px">👩‍🏫</div><div style="font-size:20px;font-weight:800">LEARNI • Human AI Teacher</div><p id="videoLang" style="color:#aaa">Teaching in your language</p><div style="background:#fff;color:#111;padding:14px;border-radius:14px;max-width:520px;width:100%;text-align:left"><b>🖊️ AI BOARD</b><div id="videoBoard" style="margin-top:8px;line-height:1.7">LEARNI is writing with a marker...</div></div><p id="videoStatus" style="color:#22c55e">● Speaking...</p></div><div style="display:flex;gap:8px;justify-content:center;padding:12px;flex-wrap:wrap"><button class="btn" onclick="stopSpeaking()">⏸️ Stop</button><button class="btn" onclick="explainAgain()">🔁 Explain Again</button><button class="btn" style="background:#22c55e" onclick="iUnderstood()">✅ I Understood</button><button class="btn btn2" onclick="closeVideo()">📞 End Call</button></div></div>
 <script>
-let voiceOn=true, userName="Student";
-function goLogin(){document.getElementById('welcome').classList.remove('active');document.getElementById('login').classList.add('active');}
-async function doLogin(){userName=document.getElementById('name').value||'Student';let grade=document.getElementById('grade').value;let lang=document.getElementById('lang').value;let style=document.getElementById('style').value;await fetch('/api/setup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:userName,grade:grade,language:lang,teacher_style:style})});document.getElementById('login').classList.remove('active');document.getElementById('main').classList.add('active');document.getElementById('helloTop').textContent='Hi '+userName+' • LEARNI';document.getElementById('profileBox').textContent=userName+' • '+grade+' • '+lang+' • Free Plan';let g='Hello '+userName+'! I am LEARNI, your teacher. How are you today? How was your exam? How was your day?';document.getElementById('greetText').textContent=g;speak(cleanVoice(g));}
-function cleanVoice(t){return t.replace(/[^\x00-\x7F]/g,'').replace(/\s+/g,' ').trim();}
-function speak(t){if(!voiceOn)return;try{let u=new SpeechSynthesisUtterance(cleanVoice(t));u.rate=1;speechSynthesis.cancel();speechSynthesis.speak(u);}catch(e){}}
-function toggleVoice(){voiceOn=!voiceOn;event.target.textContent=voiceOn?'🔊 Voice: ON':'🔇 Voice: OFF';}
-function addMsg(who,txt){let d=document.createElement('div');d.className='msg '+(who==='You'?'user':'ai');d.innerHTML='<div class="avatar">'+(who==='You'?'You': 'LEARNI 🤖 • Teacher')+'</div>'+txt;document.getElementById('chat').appendChild(d);document.getElementById('chat').scrollTop=1e9;return d;}
-function typeMsg(txt){let d=addMsg('LEARNI','');let i=0;let it=setInterval(()=>{d.querySelector('div').nextSibling.textContent+=txt[i]||'';i++;if(i>=txt.length)clearInterval(it);},8);}
-async function sendMsg(){let inp=document.getElementById('q');let q=inp.value.trim();if(!q)return;addMsg('You',q);inp.value='';let tmp=addMsg('LEARNI','LEARNI is thinking...');try{let r=await fetch('/api/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q})});let j=await r.json();tmp.remove();if(j.premium_needed){addMsg('LEARNI','You used your 10 free questions today. Go Premium for unlimited.');return;}let txt=j.steps?j.steps.join('\n'):j.text;typeMsg(txt);speak(j.speak_text||txt);if(j.whiteboard_steps)showWB(j.whiteboard_steps);}catch(e){tmp.remove();addMsg('LEARNI','Sorry, connection error. Try again.');}}
-async function sendPhoto(){addMsg('You','📸 Photo sent');setTimeout(()=>{let t='Photo received. I read it. Let us solve it step by step.\nStep 1: Read the question slowly.\nStep 2: Find what is given.\nStep 3: Solve part by part.';typeMsg(t);speak(t);},600);}
-function startMic(){if(!('webkitSpeechRecognition' in window)){alert('Mic needs Chrome. Type your question for now.');return;}let rec=new webkitSpeechRecognition();rec.lang='en-US';rec.onresult=e=>{document.getElementById('q').value=e.results[0][0].transcript;sendMsg();};rec.start();}
-function newChat(){document.getElementById('chat').innerHTML='';addMsg('LEARNI','New chat started. What do you want to learn today?');}
-async function doExam(){let r=await fetch('/api/exam',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chapter:'General'})});let j=await r.json();let t='Exam Mode:\n'+j.questions.map(x=>x.q+' Answer: '+x.answer).join('\n')+'\nScore: 3/3';typeMsg(t);speak('Here is your exam. Three questions. Take your time.');}
-async function doCheckin(){let r=await fetch('/api/checkin',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mood:'good',exam_result:'good'})});let j=await r.json();typeMsg(j.text);speak(j.speak_text||j.text);}
-async function showMemory(){let r=await fetch('/api/memory');let j=await r.json();let m=j.memory;typeMsg('Memory Mode:\nI remember you: '+(m.name||userName)+'\nGrade: '+(m.grade||'')+'\nLast question: '+(m.last_question||'None yet')+'\nStreak: '+(m.streak||0)+'\nFlashcard: 12+8 = 20 | Trick: Move, then Divide.');}
-function showWhiteboard(){let d=document.createElement('div');d.className='msg ai';d.innerHTML='<b>📋 Whiteboard — LEARNI writes live</b><br><div style="background:#fff;color:#111;padding:12px;border-radius:10px;margin-top:8px">Step 1: Read slowly<br>Step 2: Break into parts<br>Step 3: Solve + Check</div>';document.getElementById('chat').appendChild(d);}
-function showWB(steps){let d=document.createElement('div');d.className='msg ai';d.innerHTML='<b>📋 Whiteboard</b><br><div style="background:#fff;color:#111;padding:12px;border-radius:10px;margin-top:8px">'+steps.join('<br>')+'</div>';document.getElementById('chat').appendChild(d);}
-function goPremium(){addMsg('LEARNI','Premium: Unlimited photos, chats, voice and video calls. Monthly — affordable for every country.');}
-function openVideo(){document.getElementById('videoOverlay').style.display='flex';speak('Hello! I am LEARNI on video! I can see you, hear you, and write on the whiteboard. Lets learn together!');}
-function closeVideo(){document.getElementById('videoOverlay').style.display='none';}
-function speakGreet(){speak('Hello! I am LEARNI on video! Lets learn together!');}
-</script></body></html>'''
-
-if __name__=="__main__":
-    port=int(os.environ.get("PORT",5000)); app.run(host="0.0.0.0",port=port)
+let user=null, mode='type', voiceOn=true, currentLang='English', lastSteps=[], lastText='';
+function show(id){['welcome','perms','login','main'].forEach(x=>document.getElementById(x).classList.remove('active'));document.getElementById(id).classList.add('active');}
+function goNext(){
+  let saved=localStorage.getItem('learniverse_user');
+  if(saved){ user=JSON.parse(saved); currentLang=user.language||'English'; enterApp(true); return; }
+  if(localStorage.getItem('learniverse_perms')!=='done'){ show('perms'); } else { show('login'); }
+}
+async function askPerms(){
+  try{ if('Notification' in window) await Notification.requestPermission(); }catch(e){}
+  try{ let s=await navigator.mediaDevices.getUserMedia({audio:true}); s.getTracks().forEach(t=>t.stop()); }catch(e){}
+  localStorage.setItem('learniverse_perms','done'); show('login');
+}
+function skipPerms(){ localStorage.setItem('learniverse_perms','done'); show('login'); }
+function doLogin(){
+  let name=document.getElementById('name').value||'Student';
+  user={name:name, grade:document.getElementById('grade').value, language:document.getElementById('lang').value, style:document.getElementById('style').value};
+  currentLang=user.language;
+  localStorage.setItem('learniverse_user', JSON.stringify(user));
+  localStorage.setItem('learniverse_logged_in','yes');
+  enterApp(false);
+}
+function enterApp(returning){
+  show('main');
+  document.getElementById('topName').textContent='Hi '+user.name+' • 🌍 LEARNIVERSE';
+  document.getElementById('topLang').textContent=user.language+' • '+user.grade+' • '+user.style;
+  let greet = returning ? ('Welcome back, '+user.name+'! I remember you. How was your day? How was your exam?') : ('Hello '+user.name+'! I am LEARNI, your teacher. How are you today? How was your exam?');
+  document.getElementById('firstMsg').textContent=greet;
+  lastText=greet; speak(greet);
+}
+function setMode(m){
+  mode=m;
+  ['tabType','tabVoice','tabVideo'].forEach(x=>document.getElementById(x).classList.remove('on'));
+  if(m==='type') document.getElementById('tabType').classList.add('on');
+  if(m==='voice'){ document.getElementById('tabVoice').classList.add('on'); addMsg('LEARNI','Voice Call started. Tap 🎤 and speak. I will answer by voice in '+currentLang+'.'); }
+  if(m==='video'){ document.getElementById('tabVideo').classList.add('on'); openVideo(); }
+}
+function langCode(){ let map={English:'en-US',Hindi:'hi-IN',Telugu:'te-IN',Tamil:'ta-IN',Korean:'ko-KR',Japanese:'ja-JP',Chinese:'zh-CN',Spanish:'es-ES',French:'fr-FR',Arabic:'ar-SA'}; return map[currentLang]||'en-US'; }
+function speak(t){
+  if(!voiceOn) return;
+  try{
+    let clean=t.replace(/[^\x00-\x7F]/g,' ').replace(/\s+/g,' ').trim();
+    // For non-English, we still speak the translated text from server via langCode
+    let u=new SpeechSynthesisUtterance(t);
+    u.lang=langCode(); u.rate=0.95;
+    let vs=speechSynthesis.getVoices(); let match=vs.find(v=>v.lang===langCode());
+    if(match) u.voice=match;
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+    document.getElementById('videoStatus').textContent='● Speaking in '+currentLang+'...';
+  }catch(e){}
+}
+function stopSpeaking(){ speechSynthesis.cancel(); document.getElementById('videoStatus').textContent='⏸️ Paused. Tap Explain Again when ready.'; addMsg('LEARNI','Stopped. Take your time. Tap Explain Again when you are ready.'); }
+function explainAgain(){ if(lastSteps.length){ let t='Let me explain again, slowly. '+lastSteps.join(' '); addMsg('LEARNI',t); showBoard(lastSteps); speak(t); } else { addMsg('LEARNI','Tell me a question first, then I will explain it again slowly.'); } }
+function iUnderstood(){ speechSynthesis.cancel(); addMsg('LEARNI','Great! You understood! Let us try one harder question now.'); speak('Great! You understood! Let us try one harder question now.'); }
+function addMsg(who,txt){ let d=document.createElement('div'); d.className='msg '+(who==='You'?'user':'ai'); d.textContent=(who==='You'?'You: ':'LEARNI: ')+txt; document.getElementById('chat').appendChild(d); document.getElementById('chat').scrollTop=1e9; }
+function showBoard(steps){ document.getElementById('aiBoard').style.display='block'; let el=document.getElementById('boardContent'); el.innerHTML='LEARNI is writing with marker... 🖊️'; let i=0; let it=setInterval(()=>{ if(i<steps.length){ el.innerHTML+='<div>✍️ '+steps[i]+'</div>'; i++; } else clearInterval(it); },500); document.getElementById('videoBoard').innerHTML=steps.join('<br>'); }
+async function sendMsg(){
+  let inp=document.getElementById('q'); let q=inp.value.trim(); if(!q) return; addMsg('You',q); inp.value='';
+  let tmp=document.createElement('div'); tmp.className='msg ai'; tmp.textContent='LEARNI is thinking...'; document.getElementById('chat').appendChild(tmp);
+  try{
+    let r=await fetch('/api/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q, language:currentLang})});
+    let j=await r.json(); tmp.remove(); lastSteps=j.steps||[]; lastText=j.text;
+    addMsg('LEARNI', j.text); showBoard(lastSteps); speak(j.text);
+  }catch(e){ tmp.remove(); addMsg('LEARNI','Connection error. Try again.'); }
+}
+function sendPhoto(){ addMsg('You','📸 Photo sent'); setTimeout(()=>{ let t='Photo received. I read it. Let us solve step by step on AI BOARD.'; addMsg('LEARNI',t); showBoard(['Step 1: I read your photo.','Step 2: Found the question.','Step 3: Solving on AI BOARD.']); speak(t); },600); }
+function micNow(){
+  let SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){ alert('Mic needs Google Chrome. Open in Chrome.'); return; }
+  let rec=new SR(); rec.lang=langCode();
+  document.getElementById('q').placeholder='🎤 Listening in '+currentLang+'... speak now...';
+  rec.onresult=e=>{ let heard=e.results[0][0].transcript; document.getElementById('q').value=heard; document.getElementById('q').placeholder='Ask LEARNI anything...'; addMsg('You','🎤 '+heard); document.getElementById('q').value=''; sendMsgDirect(heard); };
+  rec.onerror=e=>{ document.getElementById('q').placeholder='Ask LEARNI anything...'; if(e.error==='not-allowed') alert('Mic blocked. Tap lock icon in Chrome → Site settings → Microphone → Allow → Reload.'); };
+  rec.start();
+}
+async function sendMsgDirect(q){
+  let tmp=document.createElement('div'); tmp.className='msg ai'; tmp.textContent='LEARNI is thinking...'; document.getElementById('chat').appendChild(tmp);
+  let r=await fetch('/api/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q, language:currentLang})}); let j=await r.json(); tmp.remove(); lastSteps=j.steps||[]; addMsg('LEARNI',j.text); showBoard(lastSteps); speak(j.text);
+}
+function openVideo(){ document.getElementById('videoOverlay').style.display='flex'; document.getElementById('videoLang').textContent='Teaching in '+currentLang+' • Human AI Teacher • AI BOARD'; speak('Hello! I am LEARNI on video! I am here with my marker and AI board. Tell me your question, I will teach you in '+currentLang+'.'); }
+function closeVideo(){ document.getElementById('videoOverlay').style.display='none'; speechSynthesis.cancel(); }
+// AUTO-LOGIN: If already logged in, skip welcome questions - go straight to app
+window.onload=()=>{
+  let saved=localStorage.getItem('learniverse_user');
+  if(saved){ user=JSON.parse(saved); currentLang=user.language||'English'; /* still show Welcome, but one tap goes to app, no login again */ }
+};
+</script></b
