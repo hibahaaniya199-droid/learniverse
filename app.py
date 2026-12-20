@@ -1,16 +1,16 @@
 
-# LEARNIVERSE - HAANIYA TECH
-# LEARNI photo is INSIDE this file. No separate upload.
-# Face reading starts BY ITSELF when page opens. No button.
+# LEARNIVERSE LIVE - HAANIYA TECH
+# Talk -> LEARNI talks back -> walks -> writes on board -> 3D real-life example appears
 # Render keys: TAVILY_API_KEY + GROQ_API_KEY
 from flask import Flask, request, jsonify
-import re, os, urllib.request, urllib.parse, json as _json
+import os, re, urllib.request, urllib.parse, json as _json
 app=Flask(__name__)
 @app.after_request
 def _c(r):
     r.headers["Access-Control-Allow-Origin"]="*";r.headers["Access-Control-Allow-Headers"]="Content-Type";r.headers["Access-Control-Allow-Methods"]="GET,POST,OPTIONS";return r
 TAVILY_KEY=os.environ.get("TAVILY_API_KEY","");GROQ_KEY=os.environ.get("GROQ_API_KEY","")
-MOOD={"happy":"Student HAPPY. Energetic, one challenge.","sad":"Student SAD. Gentle, slow, encourage first, easy words.","tired":"Student TIRED. Very short, one idea only.","confused":"Student CONFUSED. Stop, go back, tiny steps, daily-life example.","angry":"Student ANGRY. Calm, short, give choice.","neutral":"Student NEUTRAL. Warm and clear."}
+MOOD={"happy":"Learner HAPPY: energetic, one challenge.","sad":"Learner SAD: gentle, slow, encourage first.","tired":"Learner TIRED: very short, one idea.","confused":"Learner CONFUSED: tiny steps, daily example.","angry":"Learner ANGRY: calm, short.","neutral":"Learner NEUTRAL: warm and clear."}
+EXAMPLES="plant pizza balls earth rocket water heart money clock house car book none"
 def facts(q):
     if TAVILY_KEY:
         try:
@@ -21,99 +21,156 @@ def facts(q):
                 for i in d.get("results",[])[:2]: t+=(i.get("content") or "")[:500]+" "
                 if len(t.strip())>50: return t.strip()
         except Exception as e: print(e)
-    try:
-        req=urllib.request.Request("https://en.wikipedia.org/api/rest_v1/page/summary/"+urllib.parse.quote(q),headers={"User-Agent":"LEARNIVERSE"})
-        with urllib.request.urlopen(req,timeout=8) as r:
-            d=_json.loads(r.read().decode())
-            if d.get("extract"): return d["extract"]
-    except Exception: pass
     return "Teach from general knowledge."
-def teach(q,grade,lang,mood):
+def teach(q,level,mood):
     f=facts(q)
-    if not GROQ_KEY: return [f"Topic: {q}",f[:800],"Real life: Isko ghar ki cheez se jodo.","Summary: "+f[:250]]
-    p=(f"You are LEARNI, real human teacher, LEARNIVERSE by HAANIYA TECH. Student {grade}, language {lang}, face mood {mood}. {MOOD.get(mood,MOOD['neutral'])} "
-       f"Question: {q}. Facts: {f[:1400]}. Teach in exactly 6 short numbered whiteboard lines: 1 real-life hook from home/school/market/kitchen/cricket, "
-       f"2 simple meaning, 3 real-life example with daily objects, 4 step-by-step with same example, 5 now you try one small question, 6 one-line summary.")
+    if not GROQ_KEY:
+        return {"steps":[q,f[:700],"Real life example: connect it to your home.","Summary: "+f[:220]],"example":"balls"}
+    p=(f"You are LEARNI, a live human teacher in LEARNIVERSE by HAANIYA TECH. Teach LITERALLY ANYTHING to ANYONE. "
+       f"Level: {level}. {MOOD.get(mood,MOOD['neutral'])} "
+       f"LANGUAGE: reply in the SAME language and script as the question. Hinglish question = Hinglish reply. "
+       f"Question: {q}. Facts: {f[:1500]}. "
+       f"Reply ONLY as JSON, no markdown: {{\"steps\":[\"line1\",\"line2\",\"line3\",\"line4\",\"line5\",\"line6\"],\"example\":\"one word\"}} "
+       f"6 short lines: 1 real-life hook, 2 simple meaning, 3 real-life example, 4 step by step, 5 now you try, 6 summary. "
+       f"example must be ONE of: {EXAMPLES}. Choose the closest real-life 3D object for this topic.")
     try:
-        data=_json.dumps({"model":"llama-3.1-8b-instant","messages":[{"role":"user","content":p}],"temperature":0.7,"max_tokens":1000})
+        data=_json.dumps({"model":"llama-3.3-70b-versatile","messages":[{"role":"user","content":p}],"temperature":0.7,"max_tokens":1100})
         req=urllib.request.Request("https://api.groq.com/openai/v1/chat/completions",data=data.encode(),headers={"Content-Type":"application/json","Authorization":"Bearer "+GROQ_KEY})
-        with urllib.request.urlopen(req,timeout=20) as r:
+        with urllib.request.urlopen(req,timeout=25) as r:
             a=_json.loads(r.read().decode())["choices"][0]["message"]["content"]
-            return [s.strip() for s in a.split("\n") if s.strip()][:8]
-    except Exception as e:
-        print(e);return [f"Topic: {q}",f[:800],"Real life: Isko apne ghar se jodo.","Summary: "+f[:250]]
-def maths(q):
-    m=re.fullmatch(r"(\d+(?:\.\d+)?)([+\-*/x])(\d+(?:\.\d+)?)",q.lower().replace(" ","").replace("?",""))
-    if not m: return None
-    a,op,b=float(m.group(1)),m.group(2),float(m.group(3))
-    ans=a+b if op=="+" else a-b if op=="-" else a*b if op in("*","x") else (a/b if b else 0)
-    t=str(int(ans)) if ans==int(ans) else str(round(ans,2))
-    return [f"{m.group(1)} {op} {m.group(3)} = {t}","Real life: cheezein gin ke milao.",f"Final answer = {t}"]
-@app.route("/api/ask_real",methods=["POST","OPTIONS"])
+            m=re.search(r"\{.*\}",a,re.S);d=_json.loads(m.group(0))
+            steps=[str(x) for x in d.get("steps",[]) if str(x).strip()][:6]
+            ex=str(d.get("example","balls")).lower().strip()
+            if ex not in EXAMPLES.split(): ex="balls"
+            if steps: return {"steps":steps,"example":ex}
+    except Exception as e: print(e)
+    return {"steps":[q,f[:700],"Real life example: connect it to your home.","Summary: "+f[:220]],"example":"balls"}
+@app.route("/api/ask",methods=["POST","OPTIONS"])
 def ask():
     if request.method=="OPTIONS": return jsonify({"ok":True})
     d=request.json or {};q=(d.get("question") or "").strip()
-    if not q: return jsonify({"text":"Ask me anything."}),400
-    mood=(d.get("mood") or "neutral").lower()
-    steps=maths(q) or teach(q,d.get("grade","Grade 10"),d.get("language","English"),mood)
-    return jsonify({"steps":steps,"text":" ".join(steps),"mood":mood})
+    if not q: return jsonify({"steps":["Ask me anything."],"example":"balls"}),400
+    out=teach(q,d.get("level","Anyone"),(d.get("mood") or "neutral").lower())
+    out["text"]=" ".join(out["steps"]);return jsonify(out)
 @app.route("/health")
 def health(): return jsonify({"ok":True,"tavily":bool(TAVILY_KEY),"groq":bool(GROQ_KEY)})
 @app.route("/")
 def home(): return HTML
-HTML=r"""<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>LEARNIVERSE</title>
-<style>*{box-sizing:border-box}body{margin:0;font-family:Arial;background:#0e0e1e;color:#fff}
-header{height:58px;display:flex;align-items:center;justify-content:space-between;padding:0 18px;border-bottom:1px solid #ffffff20}
-main{display:grid;grid-template-columns:42% 58%;height:calc(100vh - 58px)}@media(max-width:850px){main{grid-template-columns:1fr;height:auto}}
-.stage{position:relative;overflow:hidden;background:linear-gradient(#23235a,#12122a);min-height:560px}
-.floor{position:absolute;left:0;right:0;bottom:0;height:82px;background:#1a1a38;border-top:3px solid #7c5cff}
-#wrap{position:absolute;bottom:40px;left:10%;width:min(340px,74%);transition:left 2.4s ease-in-out;z-index:3}
-#avatar3d{width:100%;height:520px;display:block}#loading{position:absolute;inset:auto 0 45% 0;text-align:center;font-weight:800;color:#c4b5fd}
-
-@keyframes wb{from{transform:translateY(0) rotate(-1.3deg)}to{transform:translateY(-14px) rotate(1.3deg)}}
-@keyframes tb{from{transform:translateY(0)}to{transform:translateY(-6px) scale(1.012)}}
-#speech{position:absolute;top:16px;left:16px;right:16px;background:#fff;color:#111;border-radius:18px;padding:14px;line-height:1.55;z-index:4;min-height:62px}
-#cam{position:absolute;right:14px;bottom:96px;width:118px;border-radius:14px;border:2px solid #22c55e;background:#000;z-index:5}
-.controls{position:absolute;left:14px;bottom:14px;z-index:6;display:flex;gap:7px}
-button{border:0;border-radius:999px;padding:11px 16px;font-weight:800;cursor:pointer}.primary{background:#7c5cff;color:#fff}.ghost{background:#2a2a4d;color:#fff}
-.right{display:flex;flex-direction:column;padding:14px;gap:12px;overflow:auto}
-.card{background:#fff;color:#111;border-radius:20px;padding:14px}.ask{background:#1c1c36;color:#fff}
-#board{width:100%;height:380px;display:block;touch-action:none;cursor:crosshair}
-.tools{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin-bottom:8px}.tools button{background:#eee}
-.row{display:flex;gap:8px}input,select{padding:12px;border-radius:12px;border:1px solid #ffffff25;background:#0e0e1e;color:#fff}#q{flex:1}
-#chat{max-height:180px;overflow:auto;margin-top:10px}.msg{padding:11px;border-radius:14px;margin:8px 0;line-height:1.55}.user{background:#7c5cff;margin-left:34px}.ai{background:#29294d}
-#mood{color:#fda4af;font-weight:800}</style></head><body>
-<header><b>LEARNIVERSE - HAANIYA TECH</b><span id="mood">Face: reading...</span></header>
+HTML=r"""<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>LEARNIVERSE LIVE</title>
+<style>*{box-sizing:border-box}body{margin:0;font-family:Segoe UI,Arial;background:radial-gradient(1000px 620px at 12% 0%,#432b8f,#0c0c22 62%);color:#fff}
+header{height:60px;display:flex;align-items:center;justify-content:space-between;padding:0 20px;background:#ffffff12;backdrop-filter:blur(12px);border-bottom:1px solid #ffffff24}
+main{display:grid;grid-template-columns:44% 56%;height:calc(100vh - 60px)}@media(max-width:900px){main{grid-template-columns:1fr;height:auto}}
+.stage{position:relative;overflow:hidden;background:linear-gradient(180deg,#2e2e6b,#191940 72%,#12122e);min-height:600px}
+.stage:before{content:"";position:absolute;inset:0;background:radial-gradient(460px 320px at 50% 36%,#a855f755,transparent 70%)}
+#wrap{position:absolute;bottom:26px;left:6%;width:min(390px,82%);transition:left 2.3s ease-in-out;z-index:3}
+#avatar3d{width:100%;height:545px;display:block;filter:drop-shadow(0 24px 30px #000a)}
+#loading{position:absolute;inset:auto 0 46% 0;text-align:center;font-weight:800;color:#e9d5ff}
+#speech{position:absolute;top:16px;left:16px;right:16px;background:#fffffff4;color:#1e1b4b;border-radius:20px;padding:15px 17px;line-height:1.55;z-index:4;min-height:62px;box-shadow:0 14px 34px #0007;font-size:16px}
+#cam{position:absolute;right:14px;bottom:104px;width:116px;border-radius:16px;border:2px solid #34d399;background:#000;z-index:5}
+.controls{position:absolute;left:14px;bottom:14px;z-index:6;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+button{border:0;border-radius:999px;padding:12px 18px;font-weight:800;cursor:pointer}
+.talk{background:linear-gradient(135deg,#22c55e,#14b8a6);color:#fff;font-size:16px;box-shadow:0 10px 26px #22c55e55}
+.talk.on{background:linear-gradient(135deg,#ef4444,#f97316)}
+.primary{background:linear-gradient(135deg,#8b5cf6,#ec4899);color:#fff}
+.ghost{background:#ffffff1c;color:#fff;border:1px solid #ffffff2c}
+#state{color:#6ee7b7;font-weight:800}
+.right{display:flex;flex-direction:column;padding:16px;gap:14px;overflow:auto}
+.card{background:#fff;border-radius:24px;padding:16px;color:#111;box-shadow:0 18px 42px #0007}
+.ask{background:#1d1d3df0;color:#fff;border:1px solid #ffffff22}
+.boardWrap{position:relative}
+#board{width:100%;height:400px;display:block;touch-action:none;cursor:crosshair;border-radius:14px;background:#fff}
+#penCursor{position:absolute;width:26px;height:26px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fda4af,#e11d48);box-shadow:0 6px 14px #0006;display:none;z-index:3;pointer-events:none;transform:translate(-50%,-50%)}
+.tools{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin-bottom:10px}.tools button{background:#ede9fe;color:#4c1d95;padding:9px 14px}
+.row{display:flex;gap:8px}input,select{padding:13px;border-radius:14px;border:1px solid #ffffff2c;background:#12122b;color:#fff}#q{flex:1}
+#chat{max-height:165px;overflow:auto;margin-top:10px}.msg{padding:11px 14px;border-radius:16px;margin:8px 0;line-height:1.55}.user{background:linear-gradient(135deg,#8b5cf6,#7c3aed);margin-left:34px}.ai{background:#2b2b55}
+#mood{color:#fda4af;font-weight:800;background:#ffffff14;padding:7px 13px;border-radius:999px}
+</style></head><body>
+<header><b>🌍 LEARNIVERSE LIVE • HAANIYA TECH</b><span id="mood">Face: reading...</span></header>
 <main>
 <section class="stage" id="stage">
-<div id="speech">Hello! I am LEARNI. I am reading your face by myself...</div>
+<div id="speech">Hello! I am LEARNI. Press Talk to LEARNI and speak to me.</div>
 <div id="wrap"><canvas id="avatar3d"></canvas><div id="loading">LEARNI is coming...</div></div>
-<video id="cam" autoplay muted playsinline></video><div class="floor"></div>
-<div class="controls"><button class="ghost" onclick="walkTo('left')">Walk to You</button><button class="ghost" onclick="walkTo('board')">Walk to Board</button></div>
+<video id="cam" autoplay muted playsinline></video>
+<div class="controls">
+<button class="talk" id="talkBtn" onclick="toggleTalk()">🎤 Talk to LEARNI</button>
+<span id="state"></span>
+</div>
 </section>
 <section class="right">
-<div class="card"><div class="tools"><b>Whiteboard</b>
+<div class="card">
+<div class="tools"><b>🖊 Live Whiteboard</b>
 <input type="color" id="pen" value="#111111" style="width:48px;padding:2px;background:#fff">
 <button onclick="tool='pen'">Pen</button><button onclick="tool='eraser'">Eraser</button>
-<button onclick="bg()">Clear</button><button onclick="readBoard()" style="background:#22c55e;color:#fff">Read My Board</button></div>
-<canvas id="board" width="1000" height="560"></canvas></div>
-<div class="card ask"><div class="row">
-<select id="grade"><option>Grade 10</option><option>Grade 5</option><option>Grade 8</option><option>Grade 9</option><option>Grade 11</option><option>Grade 12</option><option>College</option><option>PHD</option></select>
-<select id="lang"><option>English</option><option>Hindi</option><option>Telugu</option><option>Tamil</option><option>Korean</option><option>Japanese</option><option>Chinese</option><option>Spanish</option><option>French</option><option>Arabic</option></select></div>
-<div class="row" style="margin-top:9px"><button class="ghost" onclick="mic()">Mic</button>
-<input id="q" placeholder="Ask anything..." onkeydown="if(event.key==='Enter')sendMsg()">
-<button class="primary" onclick="sendMsg()">Teach Me</button></div><div id="chat"></div></div>
+<button onclick="bg()">Clear</button>
+<button onclick="readBoard()" style="background:#22c55e;color:#fff">Read My Board</button></div>
+<div class="boardWrap"><canvas id="board" width="1000" height="580"></canvas><div id="penCursor"></div></div>
+</div>
+<div class="card ask">
+<div class="row"><select id="level"><option>Anyone - Auto Level</option><option>Small Child</option><option>Grade 5</option><option>Grade 8</option><option>Grade 10</option><option>Grade 12</option><option>College</option><option>Adult</option><option>Expert / PHD</option></select></div>
+<div class="row" style="margin-top:9px"><input id="q" placeholder="Or type anything, in any language..." onkeydown="if(event.key==='Enter')sendMsg()">
+<button class="primary" onclick="sendMsg()">Teach Me</button></div>
+<div id="chat"></div></div>
 </section></main>
+
 <script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <script>
-let mood="neutral",lastMood="",tool="pen",greeted=false;
-const REACT={happy:"You look happy! Today we will learn in challenge mode.",sad:"You look sad. It is okay, I will teach very slowly and easily.",tired:"You look tired. Today we will do only a short and light lesson.",confused:"You look confused. Wait, I will explain again with a real-life example.",angry:"You look upset. Stay calm, we will take one small step at a time.",neutral:"I can see you. Ask me anything, I will teach according to your mood."};
+let mood="neutral",lastMood="",tool="pen",greeted=false,talkMode=false,rec=null,lastHeard="",busy=false;
+const REACT={happy:"You look happy! Challenge mode today.",sad:"You look sad. It is okay, I will teach slowly and easily.",tired:"You look tired. Only a short light lesson today.",confused:"You look confused. I will explain again with a real-life example.",angry:"You look upset. We will go calmly, one step at a time.",neutral:"I can see you. Talk to me, I will teach according to your mood."};
 function setSpeech(t){document.getElementById("speech").textContent=t}
-let femaleVoice=null;
-function pickVoice(){let vs=speechSynthesis.getVoices().filter(v=>v.lang&&v.lang.toLowerCase().startsWith("en"));let names=["aria","jenny","zira","samantha","google us english","microsoft ana","female","sara","catherine","emma","joanna"];femaleVoice=vs.find(v=>names.some(n=>v.name.toLowerCase().includes(n)))||vs.find(v=>v.lang==="en-US")||vs[0]||null}
-if("speechSynthesis" in window){pickVoice();speechSynthesis.onvoiceschanged=pickVoice}
-function speak(t){setSpeech(t);try{speechSynthesis.cancel();let u=new SpeechSynthesisUtterance(t);pickVoice();if(femaleVoice)u.voice=femaleVoice;u.lang="en-US";u.pitch=1.15;u.rate=(mood==="sad"||mood==="tired")?0.88:0.98;u.onstart=()=>{window.avatarTalking=true};u.onend=()=>{window.avatarTalking=false};speechSynthesis.speak(u)}catch(e){}}
+function setState(t){document.getElementById("state").textContent=t}
+/* FEMALE VOICE, language matched to text */
+let voices=[];
+function loadVoices(){voices=speechSynthesis.getVoices()}
+if("speechSynthesis" in window){loadVoices();speechSynthesis.onvoiceschanged=loadVoices}
+function pickVoice(text){
+ let lang=/[\u0C00-\u0C7F]/.test(text)?"te":/[\u0900-\u097F]/.test(text)?"hi":/[\u0B80-\u0BFF]/.test(text)?"ta":/[\uAC00-\uD7A3]/.test(text)?"ko":/[\u3040-\u30FF]/.test(text)?"ja":/[\u4E00-\u9FFF]/.test(text)?"zh":"en";
+ let pool=voices.filter(v=>v.lang&&v.lang.toLowerCase().startsWith(lang));
+ let female=["aria","jenny","zira","samantha","google us english","ana","female","sara","emma","joanna","priya","heera","kalpana","swara"];
+ return {voice:pool.find(v=>female.some(n=>v.name.toLowerCase().includes(n)))||pool[0]||null,lang:lang==="en"?"en-US":lang};
+}
+function speak(text){
+ return new Promise(done=>{
+  setSpeech(text);
+  try{
+   speechSynthesis.cancel();
+   let u=new SpeechSynthesisUtterance(text),p=pickVoice(text);
+   if(p.voice)u.voice=p.voice;u.lang=p.lang;u.pitch=1.15;u.rate=(mood==="sad"||mood==="tired")?0.88:0.98;
+   window.avatarTalking=true;
+   u.onend=()=>{window.avatarTalking=false;done()};
+   u.onerror=()=>{window.avatarTalking=false;done()};
+   speechSynthesis.speak(u);
+   setTimeout(()=>{if(window.avatarTalking){window.avatarTalking=false;done()}},Math.max(4000,text.length*110));
+  }catch(e){done()}
+ });
+}
+/* LIVE TALK LOOP: you speak -> she answers -> she listens again */
+function toggleTalk(){
+ talkMode=!talkMode;let b=document.getElementById("talkBtn");
+ if(talkMode){b.textContent="⏹ Stop Talking";b.classList.add("on");speak("I am listening. Talk to me.").then(listenNow)}
+ else{b.textContent="🎤 Talk to LEARNI";b.classList.remove("on");setState("");try{rec&&rec.stop()}catch(e){}speechSynthesis.cancel();window.avatarTalking=false}
+}
+function listenNow(){
+ if(!talkMode||busy)return;
+ let SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SR){setSpeech("Voice talk needs Chrome. Please open in Chrome.");return}
+ try{rec&&rec.stop()}catch(e){}
+ rec=new SR();rec.lang="en-IN";rec.interimResults=true;rec.continuous=false;
+ setState("● Listening...");
+ rec.onresult=e=>{
+  let txt="";for(let r of e.results)txt+=r[0].transcript;
+  setSpeech("You: "+txt);
+  if(e.results[e.results.length-1].isFinal&&txt.trim()&&txt.trim()!==lastHeard){
+   lastHeard=txt.trim();setState("● Thinking...");
+   try{rec.stop()}catch(err){}
+   sendDirect(lastHeard);
+  }
+ };
+ rec.onerror=()=>{if(talkMode&&!busy)setTimeout(listenNow,900)};
+ rec.onend=()=>{if(talkMode&&!busy&&!window.avatarTalking)setTimeout(listenNow,650)};
+ try{rec.start()}catch(e){}
+}
+/* AUTO FACE */
 async function autoFace(){
  try{
   const url="https://cdn.jsdelivr.net/gh/justadudewhohacks/face-api.js@master/weights";
@@ -121,42 +178,87 @@ async function autoFace(){
   await faceapi.nets.faceExpressionNet.loadFromUri(url);
   let stream=await navigator.mediaDevices.getUserMedia({video:true,audio:false});
   document.getElementById("cam").srcObject=stream;
-  setInterval(readFace,1500); readFace();
- }catch(e){document.getElementById("mood").textContent="Face: camera blocked";setSpeech("Please allow the camera, then I will read your mood and teach you myself.")}
+  setInterval(readFace,1500);
+ }catch(e){document.getElementById("mood").textContent="Face: camera blocked"}
 }
 async function readFace(){
- let v=document.getElementById("cam"); if(!v||v.readyState<2)return;
+ let v=document.getElementById("cam");if(!v||v.readyState<2)return;
  try{
   let r=await faceapi.detectSingleFace(v,new faceapi.TinyFaceDetectorOptions()).withFaceExpressions();
-  if(!r)return; let ex=r.expressions;
-  let map={happy:"happy",sad:"sad",angry:"angry",fearful:"confused",disgusted:"confused"};
+  if(!r)return;let ex=r.expressions,map={happy:"happy",sad:"sad",angry:"angry",fearful:"confused",disgusted:"confused"};
   let best="neutral",score=0.42;
-  for(let k in map){if(ex[k]>score){score=ex[k];best=map[k]}}
+  for(let k in map)if(ex[k]>score){score=ex[k];best=map[k]}
   mood=ex.neutral>0.78?"neutral":best;
   document.getElementById("mood").textContent="Face: "+mood;
-  if(mood!==lastMood){lastMood=mood;if(!greeted){greeted=true;speak(REACT[mood])}else if(mood==="sad"||mood==="confused"||mood==="tired"){speak(REACT[mood])}}
+  if(mood!==lastMood){lastMood=mood;if(!greeted){greeted=true;if(!talkMode)speak(REACT[mood])}}
  }catch(e){}
 }
 window.addEventListener("load",autoFace);
+/* BOARD: you write */
 let board=document.getElementById("board"),ctx=board.getContext("2d"),drawing=false;
-function bg(){ctx.fillStyle="#fff";ctx.fillRect(0,0,board.width,board.height);ctx.strokeStyle="#e7e7ef";for(let y=64;y<board.height;y+=64){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(board.width,y);ctx.stroke()}}
+function bg(){ctx.fillStyle="#fff";ctx.fillRect(0,0,board.width,board.height);ctx.strokeStyle="#e7e7ef";ctx.lineWidth=1;for(let y=66;y<board.height;y+=66){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(board.width,y);ctx.stroke()}}
 bg();
 function pos(e){let r=board.getBoundingClientRect();let x=e.touches?e.touches[0].clientX:e.clientX;let y=e.touches?e.touches[0].clientY:e.clientY;return{x:(x-r.left)*board.width/r.width,y:(y-r.top)*board.height/r.height}}
 board.addEventListener("mousedown",e=>{drawing=true;let p=pos(e);ctx.beginPath();ctx.moveTo(p.x,p.y)});
-board.addEventListener("mousemove",e=>{if(!drawing)return;let p=pos(e);ctx.strokeStyle=tool==="eraser"?"#fff":document.getElementById("pen").value;ctx.lineWidth=tool==="eraser"?36:6;ctx.lineCap="round";ctx.lineTo(p.x,p.y);ctx.stroke()});
+board.addEventListener("mousemove",e=>{if(!drawing)return;let p=pos(e);ctx.strokeStyle=tool==="eraser"?"#fff":document.getElementById("pen").value;ctx.lineWidth=tool==="eraser"?36:6;ctx.lineCap="round";ctx.lineJoin="round";ctx.lineTo(p.x,p.y);ctx.stroke()});
 window.addEventListener("mouseup",()=>drawing=false);
 board.addEventListener("touchstart",e=>{e.preventDefault();drawing=true;let p=pos(e);ctx.beginPath();ctx.moveTo(p.x,p.y)},{passive:false});
 board.addEventListener("touchmove",e=>{e.preventDefault();if(!drawing)return;let p=pos(e);ctx.strokeStyle=tool==="eraser"?"#fff":document.getElementById("pen").value;ctx.lineWidth=tool==="eraser"?36:6;ctx.lineCap="round";ctx.lineTo(p.x,p.y);ctx.stroke()},{passive:false});
 board.addEventListener("touchend",()=>drawing=false);
-async function readBoard(){setSpeech("I am reading your board...");try{let r=await Tesseract.recognize(board.toDataURL(),"eng");let t=(r.data.text||"").trim();if(t)sendDirect(t);else setSpeech("Please write big and clear on the board.")}catch(e){setSpeech("I could not read the board.")}}
-async function writeSteps(steps){walkTo("board");await new Promise(r=>setTimeout(r,2500));bg();ctx.fillStyle="#111";ctx.font="bold 32px Arial";ctx.fillText("LEARNI - "+mood.toUpperCase()+" MODE",34,50);ctx.font="27px Arial";let y=112;
- for(let step of steps.slice(0,6)){let words=step.split(" "),line="";for(let w of words){if((line+w).length>54){ctx.fillText(line,34,y);y+=40;line="";await new Promise(r=>setTimeout(r,240))}line+=w+" "}if(line){ctx.fillText(line,34,y);y+=54}speak(step);await new Promise(r=>setTimeout(r,1500))}walkTo("left")}
-function addMsg(who,t){let d=document.createElement("div");d.className="msg "+(who==="You"?"user":"ai");d.textContent=(who==="You"?"You: ":"LEARNI: ")+t;document.getElementById("chat").appendChild(d)}
-async function sendDirect(q){addMsg("You",q);setSpeech("Your mood is "+mood+". I will teach you in that style...");
- try{let r=await fetch("/api/ask_real",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({question:q,grade:document.getElementById("grade").value,language:"English",mood:mood})});let j=await r.json();addMsg("LEARNI",j.text);writeSteps(j.steps||[])}catch(e){setSpeech("Connection error.")}}
+async function readBoard(){setSpeech("I am reading your board...");try{let r=await Tesseract.recognize(board.toDataURL(),"eng");let t=(r.data.text||"").trim();if(t)sendDirect(t);else setSpeech("Write big and clear on the board.")}catch(e){setSpeech("I could not read the board.")}}
+/* BOARD: LEARNI writes letter by letter with a moving pen */
+function wrapLines(text,max){let words=text.split(" "),lines=[],line="";for(let w of words){if((line+w).length>max){lines.push(line);line=""}line+=w+" "}if(line)lines.push(line);return lines}
+async function writeLine(text,y){
+ ctx.font="600 29px 'Comic Sans MS','Segoe Print',cursive";ctx.fillStyle="#172554";
+ let pen=document.getElementById("penCursor"),r=board.getBoundingClientRect();
+ pen.style.display="block";
+ let x=36;
+ for(let ch of text){
+  ctx.fillText(ch,x,y);
+  pen.style.left=((x+14)/board.width*r.width)+"px";
+  pen.style.top=((y-10)/board.height*r.height)+"px";
+  x+=ctx.measureText(ch).width;
+  window.avatarWriting=true;
+  await new Promise(res=>setTimeout(res,26));
+ }
+ pen.style.display="none";window.avatarWriting=false;
+}
+async function teachLive(steps,example){
+ if(window.walkTo)window.walkTo("board");
+ if(window.showExample)window.showExample(example);
+ await new Promise(r=>setTimeout(r,2350));
+ bg();
+ ctx.font="800 31px Arial";ctx.fillStyle="#6d28d9";
+ ctx.fillText("LEARNI • "+mood.toUpperCase()+" MODE",34,48);
+ let y=108;
+ for(let step of steps.slice(0,6)){
+  for(let line of wrapLines(step,52)){
+   if(y>540){bg();y=108}
+   let speaking=speak(step);
+   await writeLine(line,y);y+=44;
+   await speaking;
+   break;
+  }
+  await new Promise(r=>setTimeout(r,260));
+ }
+ if(window.walkTo)window.walkTo("left");
+}
+/* TEACH */
+function addMsg(who,t){let d=document.createElement("div");d.className="msg "+(who==="You"?"user":"ai");d.textContent=(who==="You"?"You: ":"LEARNI: ")+t;let c=document.getElementById("chat");c.appendChild(d);c.scrollTop=c.scrollHeight}
+async function sendDirect(q){
+ if(busy)return;busy=true;addMsg("You",q);setState("● Thinking...");
+ setSpeech("Your mood is "+mood+". Let me show you with a real-life example...");
+ try{
+  let r=await fetch("/api/ask",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({question:q,level:document.getElementById("level").value,mood:mood})});
+  let j=await r.json();addMsg("LEARNI",j.text);
+  await teachLive(j.steps||[],j.example||"balls");
+ }catch(e){await speak("Connection problem. Please try again.")}
+ busy=false;setState(talkMode?"● Listening...":"");
+ if(talkMode)setTimeout(listenNow,500);
+}
 function sendMsg(){let i=document.getElementById("q");let q=i.value.trim();if(!q)return;i.value="";sendDirect(q)}
-function mic(){let SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){alert("Mic needs Chrome");return}let r=new SR();r.onresult=e=>sendDirect(e.results[0][0].transcript);r.start()}
 </script>
+
 <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
@@ -164,40 +266,102 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 const canvas=document.getElementById('avatar3d');
 const renderer=new THREE.WebGLRenderer({canvas,alpha:true,antialias:true});
 const scene=new THREE.Scene();
-const camera=new THREE.PerspectiveCamera(32,0.72,0.1,100);camera.position.set(0,1.45,4.4);camera.lookAt(0,0.95,0);
-scene.add(new THREE.HemisphereLight(0xffffff,0x333366,2.4));
-const key=new THREE.DirectionalLight(0xffffff,2.2);key.position.set(2,4,4);scene.add(key);
-const floor=new THREE.Mesh(new THREE.CircleGeometry(1.5,40),new THREE.MeshStandardMaterial({color:0x2a2a55}));floor.rotation.x=-Math.PI/2;scene.add(floor);
-let model=null,bones={},rest={},walking=false,walkTarget=0,clock=new THREE.Clock();
+const camera=new THREE.PerspectiveCamera(33,0.72,0.1,100);camera.position.set(0,1.42,4.55);camera.lookAt(0,0.95,0);
+scene.add(new THREE.HemisphereLight(0xffffff,0x334,2.5));
+const key=new THREE.DirectionalLight(0xffffff,2.4);key.position.set(2,4,4);scene.add(key);
+const floor=new THREE.Mesh(new THREE.CircleGeometry(1.65,44),new THREE.MeshStandardMaterial({color:0x2c2c60}));
+floor.rotation.x=-Math.PI/2;scene.add(floor);
+let model=null,bones={},rest={},walking=false,clock=new THREE.Clock();
+let exampleGroup=new THREE.Group();exampleGroup.position.set(0.92,0,0.25);scene.add(exampleGroup);
+function mat(c){return new THREE.MeshStandardMaterial({color:c,roughness:0.45})}
+function add(mesh,x,y,z){mesh.position.set(x,y,z);exampleGroup.add(mesh);return mesh}
+function clearExample(){while(exampleGroup.children.length)exampleGroup.remove(exampleGroup.children[0])}
+window.showExample=function(type){
+ clearExample();
+ if(type==='plant'){
+  add(new THREE.Mesh(new THREE.CylinderGeometry(0.16,0.12,0.24,20),mat(0xb45309)),0,0.12,0);
+  add(new THREE.Mesh(new THREE.CylinderGeometry(0.025,0.035,0.55,10),mat(0x16a34a)),0,0.5,0);
+  for(let i=0;i<6;i++){let leaf=add(new THREE.Mesh(new THREE.SphereGeometry(0.14,16,12),mat(0x22c55e)),Math.cos(i)*0.17,0.72+Math.sin(i*2)*0.1,Math.sin(i)*0.17);leaf.scale.set(1.4,0.35,0.7);leaf.rotation.y=-i}
+  add(new THREE.Mesh(new THREE.SphereGeometry(0.17,24,18),new THREE.MeshBasicMaterial({color:0xfacc15})),0.42,1.25,-0.15);
+ }else if(type==='pizza'){
+  add(new THREE.Mesh(new THREE.CylinderGeometry(0.42,0.42,0.05,36),mat(0xf59e0b)),0,0.55,0).rotation.x=0.5;
+  for(let i=0;i<8;i++)add(new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.07,0.065,16),mat(0xdc2626)),Math.cos(i*0.8)*0.25,0.58+Math.sin(i)*0.03,Math.sin(i*0.8)*0.18);
+ }else if(type==='earth'){
+  add(new THREE.Mesh(new THREE.SphereGeometry(0.42,36,26),mat(0x2563eb)),0,0.75,0);
+  for(let i=0;i<7;i++){let land=add(new THREE.Mesh(new THREE.SphereGeometry(0.13,14,10),mat(0x22c55e)),Math.cos(i*1.7)*0.36,0.75+Math.sin(i*2.3)*0.22,Math.sin(i*1.7)*0.36);land.scale.set(1,0.55,0.35)}
+ }else if(type==='rocket'){
+  add(new THREE.Mesh(new THREE.CylinderGeometry(0.16,0.2,0.72,24),mat(0xe5e7eb)),0,0.72,0);
+  add(new THREE.Mesh(new THREE.ConeGeometry(0.17,0.34,24),mat(0xdc2626)),0,1.25,0);
+  add(new THREE.Mesh(new THREE.ConeGeometry(0.13,0.42,20),new THREE.MeshBasicMaterial({color:0xf97316})),0,0.18,0).rotation.x=Math.PI;
+  for(let i=0;i<3;i++){let fin=add(new THREE.Mesh(new THREE.BoxGeometry(0.04,0.3,0.2),mat(0xdc2626)),Math.cos(i*2.1)*0.2,0.42,Math.sin(i*2.1)*0.2);fin.rotation.y=-i*2.1}
+ }else if(type==='water'){
+  add(new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.24,0.62,28),new THREE.MeshStandardMaterial({color:0x93c5fd,transparent:true,opacity:0.45})),0,0.45,0);
+  add(new THREE.Mesh(new THREE.CylinderGeometry(0.27,0.22,0.42,28),mat(0x0284c7)),0,0.35,0);
+  for(let i=0;i<8;i++)add(new THREE.Mesh(new THREE.SphereGeometry(0.035,10,8),mat(0xe0f2fe)),Math.sin(i*2)*0.16,0.25+i*0.06,Math.cos(i*2)*0.16);
+ }else if(type==='heart'){
+  let h=add(new THREE.Mesh(new THREE.SphereGeometry(0.34,28,22),mat(0xe11d48)),0,0.78,0);h.scale.set(1,1.12,0.82);h.name='pulse';
+  add(new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.09,0.34,14),mat(0xbe123c)),0.08,1.18,0).rotation.z=-0.35;
+ }else if(type==='money'){
+  for(let i=0;i<5;i++){let coin=add(new THREE.Mesh(new THREE.CylinderGeometry(0.2,0.2,0.045,28),mat(0xfacc15)),Math.sin(i)*0.13,0.25+i*0.13,Math.cos(i)*0.08);coin.rotation.z=0.25}
+ }else if(type==='clock'){
+  let face=add(new THREE.Mesh(new THREE.CylinderGeometry(0.42,0.42,0.06,40),mat(0xffffff)),0,0.78,0);face.rotation.x=Math.PI/2;
+  let h1=add(new THREE.Mesh(new THREE.BoxGeometry(0.035,0.27,0.02),mat(0x111827)),0,0.9,0.05);
+  let h2=add(new THREE.Mesh(new THREE.BoxGeometry(0.035,0.36,0.02),mat(0xdc2626)),0.11,0.78,0.06);h2.rotation.z=-1.2;h2.name='hand';
+ }else if(type==='house'){
+  add(new THREE.Mesh(new THREE.BoxGeometry(0.62,0.5,0.52),mat(0xfde68a)),0,0.42,0);
+  add(new THREE.Mesh(new THREE.ConeGeometry(0.52,0.36,4),mat(0xb45309)),0,0.85,0).rotation.y=Math.PI/4;
+  add(new THREE.Mesh(new THREE.BoxGeometry(0.16,0.3,0.03),mat(0x92400e)),0,0.32,0.28);
+ }else if(type==='car'){
+  add(new THREE.Mesh(new THREE.BoxGeometry(0.82,0.24,0.4),mat(0xdc2626)),0,0.38,0);
+  add(new THREE.Mesh(new THREE.BoxGeometry(0.44,0.24,0.36),mat(0x991b1b)),-0.03,0.6,0);
+  [[-0.27,0.21],[0.27,0.21],[-0.27,-0.21],[0.27,-0.21]].forEach(p=>{let w=add(new THREE.Mesh(new THREE.CylinderGeometry(0.11,0.11,0.07,20),mat(0x111827)),p[0],0.18,p[1]);w.rotation.x=Math.PI/2});
+ }else if(type==='book'){
+  let b=add(new THREE.Mesh(new THREE.BoxGeometry(0.56,0.72,0.09),mat(0x7c3aed)),0,0.68,0);b.rotation.z=-0.12;
+  add(new THREE.Mesh(new THREE.BoxGeometry(0.48,0.64,0.1),mat(0xffffff)),0.02,0.68,0.01).rotation.z=-0.12;
+ }else{
+  [0xef4444,0x22c55e,0x3b82f6,0xfacc15,0xec4899].forEach((c,i)=>add(new THREE.Mesh(new THREE.SphereGeometry(0.16,24,18),mat(c)),Math.cos(i*1.26)*0.3,0.35+Math.abs(Math.sin(i))*0.35,Math.sin(i*1.26)*0.22));
+ }
+ exampleGroup.scale.set(0.01,0.01,0.01);
+};
 function bone(n){let b=null;model.traverse(o=>{if(o.isBone&&(o.name===n||o.name.endsWith(n)))b=o});return b}
 new GLTFLoader().load('https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/Michelle.glb',g=>{
- model=g.scene;scene.add(model);
- ['Hips','Spine','Neck','Head','LeftArm','RightArm','LeftForeArm','RightForeArm','LeftUpLeg','RightUpLeg','LeftLeg','RightLeg','LeftFoot','RightFoot'].forEach(n=>{bones[n]=bone(n);if(bones[n])rest[n]=bones[n].rotation.clone()});
+ model=g.scene;model.position.x=-0.42;scene.add(model);
+ model.traverse(o=>{if(o.isMesh&&/glass|spec|sunglass|eyewear/i.test(o.name))o.visible=false});
+ ['Hips','Spine','Head','LeftArm','RightArm','LeftForeArm','RightForeArm','LeftUpLeg','RightUpLeg','LeftLeg','RightLeg'].forEach(n=>bones[n]=bone(n));
+ if(bones.LeftArm)bones.LeftArm.rotation.z+=1.18;
+ if(bones.RightArm)bones.RightArm.rotation.z-=1.18;
+ Object.keys(bones).forEach(n=>{if(bones[n])rest[n]=bones[n].rotation.clone()});
  document.getElementById('loading').style.display='none';
-},undefined,e=>{document.getElementById('loading').textContent='LEARNI could not load. Check internet and refresh.'});
+},undefined,()=>{document.getElementById('loading').textContent='LEARNI could not load. Refresh.'});
 window.walkTo=function(where){
- const wrap=document.getElementById('wrap');
- wrap.style.left=where==='board'?'52%':'10%';
+ document.getElementById('wrap').style.left=where==='board'?'34%':'6%';
  walking=true;
  if(model)model.rotation.y=where==='board'?Math.PI/2:-Math.PI/2;
- setTimeout(()=>{walking=false;if(model)model.rotation.y=0},2450);
+ setTimeout(()=>{walking=false;if(model)model.rotation.y=where==='board'?0.35:0},2350);
 };
-function resize(){const w=canvas.clientWidth||340,h=520;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
+function resize(){let w=canvas.clientWidth||390;renderer.setSize(w,545,false);camera.aspect=w/545;camera.updateProjectionMatrix()}
 addEventListener('resize',resize);resize();
 renderer.setAnimationLoop(()=>{
- const t=clock.getElapsedTime();
+ let t=clock.getElapsedTime();
+ if(exampleGroup.scale.x<1){let s=Math.min(1,exampleGroup.scale.x+0.035);exampleGroup.scale.set(s,s,s)}
+ exampleGroup.rotation.y=Math.sin(t*0.8)*0.28;
+ exampleGroup.position.y=Math.sin(t*1.7)*0.035;
+ exampleGroup.children.forEach(c=>{if(c.name==='pulse'){let s=1+Math.sin(t*5)*0.06;c.scale.set(s,s*1.12,s*0.82)}if(c.name==='hand')c.rotation.z=-1.2-t*0.5});
  if(model){
-  const sw=walking?Math.sin(t*7):0;
+  let sw=walking?Math.sin(t*7.2):0;
   if(bones.LeftUpLeg)bones.LeftUpLeg.rotation.x=rest.LeftUpLeg.x+sw*0.62;
   if(bones.RightUpLeg)bones.RightUpLeg.rotation.x=rest.RightUpLeg.x-sw*0.62;
-  if(bones.LeftLeg)bones.LeftLeg.rotation.x=rest.LeftLeg.x+Math.max(0,-sw)*0.85;
-  if(bones.RightLeg)bones.RightLeg.rotation.x=rest.RightLeg.x+Math.max(0,sw)*0.85;
+  if(bones.LeftLeg)bones.LeftLeg.rotation.x=rest.LeftLeg.x+Math.max(0,-sw)*0.88;
+  if(bones.RightLeg)bones.RightLeg.rotation.x=rest.RightLeg.x+Math.max(0,sw)*0.88;
   if(bones.LeftArm)bones.LeftArm.rotation.x=rest.LeftArm.x-sw*0.5;
-  if(bones.RightArm)bones.RightArm.rotation.x=rest.RightArm.x+sw*0.5+(window.avatarTalking?Math.sin(t*5)*0.22-0.35:0);
-  if(bones.RightForeArm)bones.RightForeArm.rotation.x=rest.RightForeArm.x+(window.avatarTalking?-0.55+Math.sin(t*6)*0.18:0);
-  if(bones.Head)bones.Head.rotation.y=Math.sin(t*0.7)*0.08;
+  if(bones.RightArm){
+   let gesture=window.avatarWriting?-1.05+Math.sin(t*9)*0.16:window.avatarTalking?-0.42+Math.sin(t*5)*0.24:sw*0.5;
+   bones.RightArm.rotation.x=rest.RightArm.x+gesture;
+  }
+  if(bones.RightForeArm)bones.RightForeArm.rotation.x=rest.RightForeArm.x+(window.avatarWriting?-0.35+Math.sin(t*11)*0.14:window.avatarTalking?-0.5+Math.sin(t*6)*0.16:0);
+  if(bones.Head)bones.Head.rotation.y=Math.sin(t*0.7)*0.09;
   if(bones.Spine)bones.Spine.rotation.x=rest.Spine.x+Math.sin(t*1.6)*0.025;
-  model.position.y=walking?Math.abs(Math.sin(t*7))*0.045:Math.sin(t*1.6)*0.012;
+  model.position.y=walking?Math.abs(Math.sin(t*7.2))*0.045:Math.sin(t*1.6)*0.012;
  }
  renderer.render(scene,camera);
 });
