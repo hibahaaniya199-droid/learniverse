@@ -1,8 +1,17 @@
 # =============================================================================
-# LEARNIVERSE 3D STUDIO — Full-Body 3D Human AI Robot + Live 3D Whiteboard
-# + Rotating Real-Life 3D Concept Models + Complete All-Subjects Syllabus
+# LEARNIVERSE 3D AI — COMPLETE FIXED COPY-PASTE app.py (Groq 2026 Models)
 #
-# Copy-paste into app.py and run:
+# Fixed:
+#   • Updated retired Groq Llama models (404 fix):
+#       TEXT_MODEL   = "openai/gpt-oss-120b"  (fallback: openai/gpt-oss-20b)
+#       VISION_MODEL = "qwen/qwen3.8-27b"
+#       WHISPER_MODEL= "whisper-large-v3-turbo"
+#   • Bulletproof get_key() + auto-retry groq_chat() without strict JSON mode
+#   • Full-Body 3D Human AI Robot (eyes, nose, smiling lips, hands, marker, legs)
+#     + Live 3D Whiteboard + Rotating Real-Life 3D Objects (Three.js)
+#   • First-Run Welcome Window + Complete All-Subjects Syllabus + Duolingo XP
+#
+# Run:
 #   pip install streamlit streamlit-drawable-canvas Pillow
 #   Set GROQ_API_KEY (required) and TAVILY_API_KEY (optional)
 #   streamlit run app.py
@@ -78,12 +87,6 @@ st.markdown(
         color: #fff; border-radius: 14px; padding: 10px 15px; font-weight: 900;
         margin: 12px 0 8px; box-shadow: 0 3px 0 #1e40af;
     }
-    .lv-quest {
-        background: #fff; border: 2px solid #e2e8f0; border-radius: 14px;
-        padding: 10px 13px; margin-bottom: 8px; box-shadow: 0 3px 0 #e2e8f0;
-    }
-    .lv-bar-bg { height: 10px; background: #e2e8f0; border-radius: 999px; overflow: hidden; margin-top: 5px; }
-    .lv-bar-fill { height: 100%; background: linear-gradient(90deg, #06b6d4, #22c55e); border-radius: 999px; }
     .lv-ok { background:#dcfce7; color:#166534; border:2px solid #22c55e; border-radius:12px; padding:10px 14px; font-weight:800; }
     .lv-no { background:#ffe4e6; color:#9f1239; border:2px solid #f43f5e; border-radius:12px; padding:10px 14px; font-weight:800; }
     .lv-board {
@@ -201,20 +204,24 @@ FULL_SYLLABUS: Dict[str, Dict[str, List[str]]] = {
 
 FREE_DAILY_LIMIT = 10
 MAX_HEARTS = 5
-DAILY_XP_GOAL = 50
 DB_PATH = os.environ.get("LEARNIVERSE_DB", "learniverse_3d.db")
-TEXT_MODEL = "llama-3.3-70b-versatile"
-VISION_MODEL = "meta-llama/llama-4-scout-17b-16e-instruct"
+
+# Active Groq models (updated for Dec 2026 — fixes 404 on retired Llama IDs)
+TEXT_MODEL = "openai/gpt-oss-120b"
+VISION_MODEL = "qwen/qwen3.8-27b"
 WHISPER_MODEL = "whisper-large-v3-turbo"
 
 
 def get_key(name: str) -> str:
+    val = ""
     try:
         if name in st.secrets:
-            return str(st.secrets[name]).strip()
+            val = str(st.secrets[name])
     except Exception:
         pass
-    return os.environ.get(name, "").strip()
+    if not val:
+        val = os.environ.get(name, "")
+    return val.strip().strip('"').strip("'")
 
 
 GROQ_KEY = get_key("GROQ_API_KEY")
@@ -222,7 +229,6 @@ TAVILY_KEY = get_key("TAVILY_API_KEY")
 
 
 def detect_3d_object(topic: str) -> str:
-    """Automatically selects the best real-life 3D teaching model for a topic."""
     t = (topic or "").lower()
     if any(k in t for k in ("solar", "planet", "earth", "space", "gravity", "gravitation", "universe", "orbit", "saturn", "moon")):
         return "solar"
@@ -422,10 +428,6 @@ def get_recent_messages(sid: str, limit: int = 12) -> List[Dict[str, Any]]:
     return [dict(r) for r in reversed(rows)]
 
 
-def clear_chat(sid: str) -> None:
-    with db_conn() as conn: conn.execute("DELETE FROM messages WHERE student_id=?", (sid,))
-
-
 def save_checkin(sid: str, mood: str, energy: str, under: str, ex: str, note: str, rep: str) -> None:
     with db_conn() as conn:
         conn.execute("INSERT INTO checkins (student_id, mood, energy, understood_yesterday, exam_result, note, teacher_reply, created_at) VALUES (?,?,?,?,?,?,?,?)",
@@ -511,8 +513,7 @@ def play_sound_fx(kind: str, enabled: bool = True) -> None:
 
 
 # -----------------------------------------------------------------------------
-# 🌟 REAL-TIME 3D FULL-BODY HUMAN AI ROBOT + WHITEBOARD + MARKER + 3D OBJECTS
-#    Built with pure Three.js WebGL (zero broken external GLBs, zero leaked keys!)
+# REAL-TIME 3D FULL-BODY HUMAN AI ROBOT + WHITEBOARD + MARKER + 3D OBJECTS
 # -----------------------------------------------------------------------------
 def render_3d_human_classroom(
     explanation_text: str,
@@ -542,33 +543,15 @@ def render_3d_human_classroom(
           border: 2px solid #38bdf8; box-shadow: 0 12px 36px rgba(2,6,23,0.55); }
   #scene { width: 100%; height: 100%; display: block; cursor: grab; }
   #scene:active { cursor: grabbing; }
-  .hud-top {
-    position: absolute; top: 12px; left: 14px; right: 14px; display: flex; justify-content: space-between;
-    align-items: center; pointer-events: none; z-index: 5;
-  }
-  .pill {
-    background: rgba(15, 23, 42, 0.82); backdrop-filter: blur(8px);
-    border: 1px solid rgba(56, 189, 248, 0.55); border-radius: 999px;
-    padding: 5px 14px; font-size: 12px; font-weight: 800; color: #e0f2fe;
-  }
-  .controls {
-    position: absolute; bottom: 12px; left: 14px; right: 14px; display: flex; flex-wrap: wrap;
-    gap: 8px; align-items: center; justify-content: space-between; z-index: 6;
-  }
-  .btn-grp { display: flex; gap: 8px; align-items: center; }
-  button {
-    border: 0; border-radius: 999px; padding: 9px 18px; font-weight: 800; font-size: 13px;
-    cursor: pointer; transition: transform 0.08s ease;
-  }
-  button:active { transform: scale(0.96); }
+  .hud-top { position: absolute; top: 12px; left: 14px; right: 14px; display: flex; justify-content: space-between; pointer-events: none; z-index: 5; }
+  .pill { background: rgba(15,23,42,0.82); backdrop-filter: blur(8px); border: 1px solid rgba(56,189,248,0.55); border-radius: 999px; padding: 5px 14px; font-size: 12px; font-weight: 800; color: #e0f2fe; }
+  .controls { position: absolute; bottom: 12px; left: 14px; right: 14px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; z-index: 6; }
+  .btn-grp { display: flex; gap: 8px; }
+  button { border: 0; border-radius: 999px; padding: 9px 18px; font-weight: 800; font-size: 13px; cursor: pointer; }
   #btnSpeak { background: linear-gradient(135deg, #22c55e, #06b6d4); color: #020617; }
   #btnStop  { background: rgba(30,41,59,0.9); color: #f8fafc; border: 1px solid #475569; }
   #btnWrite { background: rgba(56,189,248,0.2); color: #bae6fd; border: 1px solid #38bdf8; }
-  .cap {
-    flex: 1; min-width: 220px; background: rgba(15,23,42,0.86); color: #f8fafc;
-    border: 1px solid rgba(148,163,184,0.35); border-radius: 14px; padding: 8px 14px;
-    font-size: 12.5px; font-weight: 600; max-height: 54px; overflow-y: auto;
-  }
+  .cap { flex: 1; min-width: 220px; background: rgba(15,23,42,0.86); color: #f8fafc; border: 1px solid rgba(148,163,184,0.35); border-radius: 14px; padding: 8px 14px; font-size: 12.5px; font-weight: 600; max-height: 54px; overflow-y: auto; }
 </style>
 </head>
 <body>
@@ -576,7 +559,7 @@ def render_3d_human_classroom(
   <canvas id="scene"></canvas>
   <div class="hud-top">
     <span class="pill">🤖 LEARNI 3D • FULL-BODY HUMAN AI TEACHER</span>
-    <span class="pill" id="objBadge">3D MODEL: __OBJLABEL__</span>
+    <span class="pill">3D MODEL: __OBJLABEL__</span>
   </div>
   <div class="controls">
     <div class="btn-grp">
@@ -606,7 +589,6 @@ const AUTO_SPEAK = __AUTOSPEAK__;
 const canvas = document.getElementById('scene');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 
 const scene = new THREE.Scene();
@@ -615,67 +597,32 @@ scene.fog = new THREE.Fog(0x0f172a, 10, 24);
 
 const camera = new THREE.PerspectiveCamera(40, 1.8, 0.1, 100);
 camera.position.set(0.3, 1.85, 5.4);
-
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.set(0.05, 1.25, 0);
 controls.enableDamping = true;
-controls.minDistance = 2.6;
-controls.maxDistance = 9.5;
-controls.maxPolarAngle = Math.PI / 2.02;
+controls.minDistance = 2.6; controls.maxDistance = 9.5; controls.maxPolarAngle = Math.PI / 2.02;
 
-// Studio lighting
 scene.add(new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 1.55));
-const keyLight = new THREE.DirectionalLight(0xffffff, 2.2);
-keyLight.position.set(3.5, 6, 4.5);
-keyLight.castShadow = true;
-scene.add(keyLight);
-const rimLight = new THREE.DirectionalLight(0x38bdf8, 1.1);
-rimLight.position.set(-4, 3, -3);
-scene.add(rimLight);
+const keyLight = new THREE.DirectionalLight(0xffffff, 2.2); keyLight.position.set(3.5, 6, 4.5); keyLight.castShadow = true; scene.add(keyLight);
+const rimLight = new THREE.DirectionalLight(0x38bdf8, 1.1); rimLight.position.set(-4, 3, -3); scene.add(rimLight);
 
-// Classroom Floor & Back Wall
-const floor = new THREE.Mesh(
-  new THREE.CircleGeometry(9, 48),
-  new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.72, metalness: 0.15 })
-);
-floor.rotation.x = -Math.PI / 2;
-floor.receiveShadow = true;
-scene.add(floor);
+const floor = new THREE.Mesh(new THREE.CircleGeometry(9, 48), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.72, metalness: 0.15 }));
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+const backWall = new THREE.Mesh(new THREE.BoxGeometry(12, 5.2, 0.2), new THREE.MeshStandardMaterial({ color: 0x172554, roughness: 0.85 }));
+backWall.position.set(0, 2.6, -2.1); scene.add(backWall);
+const ring = new THREE.Mesh(new THREE.RingGeometry(0.68, 0.78, 48), new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide }));
+ring.rotation.x = -Math.PI / 2; ring.position.set(-1.35, 0.01, 0.1); scene.add(ring);
 
-const backWall = new THREE.Mesh(
-  new THREE.BoxGeometry(12, 5.2, 0.2),
-  new THREE.MeshStandardMaterial({ color: 0x172554, roughness: 0.85 })
-);
-backWall.position.set(0, 2.6, -2.1);
-backWall.receiveShadow = true;
-scene.add(backWall);
-
-// Subtle neon floor ring under the robot
-const ring = new THREE.Mesh(
-  new THREE.RingGeometry(0.68, 0.78, 48),
-  new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide })
-);
-ring.rotation.x = -Math.PI / 2;
-ring.position.set(-1.35, 0.01, 0.1);
-scene.add(ring);
-
-// ---------------------------------------------------------------------------
-// 3D WHITEBOARD (WITH LIVE HANDWRITING CANVAS TEXTURE)
-// ---------------------------------------------------------------------------
-const boardCanvas = document.createElement('canvas');
-boardCanvas.width = 1024;
-boardCanvas.height = 640;
+// 3D WHITEBOARD
+const boardCanvas = document.createElement('canvas'); boardCanvas.width = 1024; boardCanvas.height = 640;
 const bctx = boardCanvas.getContext('2d');
 const boardTex = new THREE.CanvasTexture(boardCanvas);
 
 function wrapText(ctx, text, maxW) {
-  const words = text.split(' ');
-  const out = [];
-  let line = '';
+  const words = text.split(' '), out = []; let line = '';
   for (const w of words) {
     const test = line ? line + ' ' + w : w;
-    if (ctx.measureText(test).width > maxW && line) { out.push(line); line = w; }
-    else line = test;
+    if (ctx.measureText(test).width > maxW && line) { out.push(line); line = w; } else line = test;
   }
   if (line) out.push(line);
   return out;
@@ -683,347 +630,166 @@ function wrapText(ctx, text, maxW) {
 
 let writeProgress = 1.0;
 function drawBoard(progress) {
-  bctx.fillStyle = '#f8fafc';
-  bctx.fillRect(0, 0, 1024, 640);
-  // Subtle grid lines
-  bctx.strokeStyle = '#e2e8f0';
-  bctx.lineWidth = 1;
+  bctx.fillStyle = '#f8fafc'; bctx.fillRect(0, 0, 1024, 640);
+  bctx.strokeStyle = '#e2e8f0'; bctx.lineWidth = 1;
   for (let x = 0; x < 1024; x += 64) { bctx.beginPath(); bctx.moveTo(x, 0); bctx.lineTo(x, 640); bctx.stroke(); }
   for (let y = 0; y < 640; y += 64) { bctx.beginPath(); bctx.moveTo(0, y); bctx.lineTo(1024, y); bctx.stroke(); }
-  // Title bar
-  bctx.fillStyle = '#0f172a';
-  bctx.fillRect(0, 0, 1024, 92);
-  bctx.fillStyle = '#38bdf8';
-  bctx.font = 'bold 40px Segoe UI, Arial';
+  bctx.fillStyle = '#0f172a'; bctx.fillRect(0, 0, 1024, 92);
+  bctx.fillStyle = '#38bdf8'; bctx.font = 'bold 40px Segoe UI, Arial';
   bctx.fillText('📘 ' + BOARD_TITLE.slice(0, 38), 36, 60);
-
-  // Body lines revealed smoothly
-  bctx.fillStyle = '#1e293b';
   bctx.font = 'bold 31px Segoe UI, Arial';
   const wrapped = [];
-  for (const l of BOARD_LINES) {
-    for (const wl of wrapText(bctx, l, 940)) wrapped.push(wl);
-  }
+  for (const l of BOARD_LINES) for (const wl of wrapText(bctx, l, 940)) wrapped.push(wl);
   const all = wrapped.slice(0, 11);
-  const totalChars = all.reduce((a, b) => a + b.length, 0) || 1;
-  let remain = Math.floor(totalChars * progress);
-  let y = 148;
-  for (let i = 0; i < all.length; i++) {
-    if (remain <= 0) break;
-    const part = all[i].slice(0, remain);
+  let remain = Math.floor((all.reduce((a, b) => a + b.length, 0) || 1) * progress), y = 148;
+  for (let i = 0; i < all.length && remain > 0; i++) {
     bctx.fillStyle = i === 0 ? '#0284c7' : '#0f172a';
-    bctx.fillText(part, 42, y);
-    remain -= all[i].length;
-    y += 44;
+    bctx.fillText(all[i].slice(0, remain), 42, y);
+    remain -= all[i].length; y += 44;
   }
   boardTex.needsUpdate = true;
 }
 drawBoard(1.0);
 
-const wbGroup = new THREE.Group();
-wbGroup.position.set(0.65, 1.72, -1.25);
-const wbFrame = new THREE.Mesh(
-  new THREE.BoxGeometry(3.45, 2.2, 0.08),
-  new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.65 })
-);
-wbFrame.castShadow = true;
-wbGroup.add(wbFrame);
-const wbSurface = new THREE.Mesh(
-  new THREE.PlaneGeometry(3.25, 2.02),
-  new THREE.MeshStandardMaterial({ map: boardTex, roughness: 0.32 })
-);
-wbSurface.position.z = 0.045;
-wbGroup.add(wbSurface);
-// Marker tray
+const wbGroup = new THREE.Group(); wbGroup.position.set(0.65, 1.72, -1.25);
+wbGroup.add(new THREE.Mesh(new THREE.BoxGeometry(3.45, 2.2, 0.08), new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.65 })));
+const wbSurf = new THREE.Mesh(new THREE.PlaneGeometry(3.25, 2.02), new THREE.MeshStandardMaterial({ map: boardTex, roughness: 0.32 }));
+wbSurf.position.z = 0.045; wbGroup.add(wbSurf);
 const tray = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.07, 0.16), new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.6 }));
-tray.position.set(0, -1.12, 0.09);
-wbGroup.add(tray);
+tray.position.set(0, -1.12, 0.09); wbGroup.add(tray);
 scene.add(wbGroup);
 
-// ---------------------------------------------------------------------------
-// FULL-BODY 3D HUMAN AI ROBOT (HEAD, EYES, NOSE, SMILE, ARMS, MARKER, LEGS!)
-// ---------------------------------------------------------------------------
-const skinMat  = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.28, metalness: 0.35 });
-const suitMat  = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.5 });
-const accentMat= new THREE.MeshStandardMaterial({ color: 0x06b6d4, emissive: 0x0891b2, emissiveIntensity: 0.8, roughness: 0.2 });
-const eyeMat   = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 1.4 });
-const darkMat  = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35 });
+// FULL-BODY 3D HUMAN AI ROBOT
+const skinMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.28, metalness: 0.35 });
+const suitMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.5 });
+const accentMat = new THREE.MeshStandardMaterial({ color: 0x06b6d4, emissive: 0x0891b2, emissiveIntensity: 0.8 });
+const eyeMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 1.4 });
+const darkMat = new THREE.MeshStandardMaterial({ color: 0x0f172a });
 
-const robot = new THREE.Group();
-robot.position.set(-1.35, 0, 0.1);
-robot.rotation.y = 0.32;
-
-// Legs (Left & Right with Thighs, Knees, Shins, Shoes)
+const robot = new THREE.Group(); robot.position.set(-1.35, 0, 0.1); robot.rotation.y = 0.32;
 function makeLeg(x) {
-  const g = new THREE.Group();
-  g.position.set(x, 0.92, 0);
-  const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.3, 8, 16), suitMat);
-  thigh.position.y = -0.22; thigh.castShadow = true; g.add(thigh);
-  const knee = new THREE.Mesh(new THREE.SphereGeometry(0.1, 16, 12), accentMat);
-  knee.position.y = -0.45; g.add(knee);
-  const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.095, 0.28, 8, 16), skinMat);
-  shin.position.y = -0.68; shin.castShadow = true; g.add(shin);
-  const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.1, 0.32), darkMat);
-  shoe.position.set(0, -0.87, 0.06); shoe.castShadow = true; g.add(shoe);
+  const g = new THREE.Group(); g.position.set(x, 0.92, 0);
+  const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.3, 8, 16), suitMat); thigh.position.y = -0.22; thigh.castShadow = true; g.add(thigh);
+  const knee = new THREE.Mesh(new THREE.SphereGeometry(0.1, 16, 12), accentMat); knee.position.y = -0.45; g.add(knee);
+  const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.095, 0.28, 8, 16), skinMat); shin.position.y = -0.68; shin.castShadow = true; g.add(shin);
+  const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.1, 0.32), darkMat); shoe.position.set(0, -0.87, 0.06); shoe.castShadow = true; g.add(shoe);
   return g;
 }
-robot.add(makeLeg(-0.16));
-robot.add(makeLeg(0.16));
+robot.add(makeLeg(-0.16)); robot.add(makeLeg(0.16));
+const pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.2, 0.18, 20), suitMat); pelvis.position.y = 0.96; robot.add(pelvis);
+const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.29, 0.42, 10, 20), skinMat); torso.scale.set(1.05, 1.0, 0.68); torso.position.y = 1.38; torso.castShadow = true; robot.add(torso);
+const core = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.04, 24), eyeMat); core.rotation.x = Math.PI / 2; core.position.set(0, 1.44, 0.205); robot.add(core);
+const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.1, 0.18, 16), suitMat); neck.position.y = 1.76; robot.add(neck);
 
-// Pelvis & Torso
-const pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.2, 0.18, 20), suitMat);
-pelvis.position.y = 0.96; robot.add(pelvis);
-
-const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.29, 0.42, 10, 20), skinMat);
-torso.scale.set(1.05, 1.0, 0.68);
-torso.position.y = 1.38; torso.castShadow = true; robot.add(torso);
-
-// Jacket collar & glowing AI heart core
-const core = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.04, 24), eyeMat);
-core.rotation.x = Math.PI / 2; core.position.set(0, 1.44, 0.205); robot.add(core);
-
-// Neck
-const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.1, 0.18, 16), suitMat);
-neck.position.y = 1.76; robot.add(neck);
-
-// Head Group (Eyes, Eyebrows, Sculpted Nose, Warm Smile, Ears)
-const headGroup = new THREE.Group();
-headGroup.position.set(0, 2.02, 0);
-
-const head = new THREE.Mesh(new THREE.SphereGeometry(0.255, 28, 24), skinMat);
-head.scale.set(0.92, 1.06, 0.95); head.castShadow = true; headGroup.add(head);
-
-// Visor / subtle face frame
-const hairCap = new THREE.Mesh(
-  new THREE.SphereGeometry(0.262, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.46),
-  suitMat
-);
-hairCap.scale.set(0.95, 1.06, 0.98); headGroup.add(hairCap);
-
-// Ears / AI audio pods
-[-0.24, 0.24].forEach(ex => {
-  const ear = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.07, 14), accentMat);
-  ear.rotation.z = Math.PI / 2; ear.position.set(ex, 0.0, 0.0); headGroup.add(ear);
-});
-
-// Expressive Glowing Human Eyes (blink in loop)
-const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.044, 16, 12), eyeMat);
-eyeL.position.set(-0.088, 0.045, 0.215); headGroup.add(eyeL);
-const eyeR = eyeL.clone();
-eyeR.position.x = 0.088; headGroup.add(eyeR);
-const pupilL = new THREE.Mesh(new THREE.SphereGeometry(0.018, 12, 10), new THREE.MeshBasicMaterial({ color: 0xffffff }));
-pupilL.position.set(-0.088, 0.052, 0.252); headGroup.add(pupilL);
+const headGroup = new THREE.Group(); headGroup.position.set(0, 2.02, 0);
+const head = new THREE.Mesh(new THREE.SphereGeometry(0.255, 28, 24), skinMat); head.scale.set(0.92, 1.06, 0.95); head.castShadow = true; headGroup.add(head);
+const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.262, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.46), suitMat); hairCap.scale.set(0.95, 1.06, 0.98); headGroup.add(hairCap);
+[-0.24, 0.24].forEach(ex => { const ear = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.07, 14), accentMat); ear.rotation.z = Math.PI / 2; ear.position.set(ex, 0, 0); headGroup.add(ear); });
+const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.044, 16, 12), eyeMat); eyeL.position.set(-0.088, 0.045, 0.215); headGroup.add(eyeL);
+const eyeR = eyeL.clone(); eyeR.position.x = 0.088; headGroup.add(eyeR);
+const pupilL = new THREE.Mesh(new THREE.SphereGeometry(0.018, 12, 10), new THREE.MeshBasicMaterial({ color: 0xffffff })); pupilL.position.set(-0.088, 0.052, 0.252); headGroup.add(pupilL);
 const pupilR = pupilL.clone(); pupilR.position.x = 0.088; headGroup.add(pupilR);
-
-// Sculpted Nose
-const nose = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.085, 12), skinMat);
-nose.rotation.x = Math.PI * 0.46; nose.position.set(0, -0.02, 0.245); headGroup.add(nose);
-
-// Warm Smiling Mouth (opens while speaking!)
-const smile = new THREE.Mesh(
-  new THREE.TorusGeometry(0.072, 0.016, 10, 20, Math.PI),
-  new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x16a34a, emissiveIntensity: 0.9 })
-);
-smile.rotation.z = Math.PI;
-smile.position.set(0, -0.075, 0.22);
-headGroup.add(smile);
-
+const nose = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.085, 12), skinMat); nose.rotation.x = Math.PI * 0.46; nose.position.set(0, -0.02, 0.245); headGroup.add(nose);
+const smile = new THREE.Mesh(new THREE.TorusGeometry(0.072, 0.016, 10, 20, Math.PI), new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x16a34a, emissiveIntensity: 0.9 }));
+smile.rotation.z = Math.PI; smile.position.set(0, -0.075, 0.22); headGroup.add(smile);
 robot.add(headGroup);
 
-// Left Arm (relaxed friendly gesture)
-const armL = new THREE.Group();
-armL.position.set(-0.37, 1.62, 0);
-const upperL = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.28, 8, 14), suitMat);
-upperL.position.y = -0.18; armL.add(upperL);
-const handL = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 12), skinMat);
-handL.position.y = -0.46; armL.add(handL);
-armL.rotation.z = -0.16;
-robot.add(armL);
+const armL = new THREE.Group(); armL.position.set(-0.37, 1.62, 0);
+const uL = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.28, 8, 14), suitMat); uL.position.y = -0.18; armL.add(uL);
+const hL = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 12), skinMat); hL.position.y = -0.46; armL.add(hL);
+armL.rotation.z = -0.16; robot.add(armL);
 
-// Right Arm holding a GLOWING MARKER (writes on the whiteboard!)
-const armR = new THREE.Group();
-armR.position.set(0.37, 1.62, 0);
-const upperR = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.28, 8, 14), suitMat);
-upperR.position.y = -0.18; upperR.castShadow = true; armR.add(upperR);
-const forearmR = new THREE.Group();
-forearmR.position.set(0, -0.34, 0);
-const lowerR = new THREE.Mesh(new THREE.CapsuleGeometry(0.064, 0.25, 8, 14), skinMat);
-lowerR.position.y = -0.15; forearmR.add(lowerR);
-const handR = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 12), skinMat);
-handR.position.y = -0.32; forearmR.add(handR);
+const armR = new THREE.Group(); armR.position.set(0.37, 1.62, 0);
+const uR = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.28, 8, 14), suitMat); uR.position.y = -0.18; armR.add(uR);
+const forearmR = new THREE.Group(); forearmR.position.set(0, -0.34, 0);
+const lR = new THREE.Mesh(new THREE.CapsuleGeometry(0.064, 0.25, 8, 14), skinMat); lR.position.y = -0.15; forearmR.add(lR);
+const hR = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 12), skinMat); hR.position.y = -0.32; forearmR.add(hR);
+const marker = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.28, 12), new THREE.MeshStandardMaterial({ color: 0x0ea5e9 })); marker.rotation.x = Math.PI / 2; marker.position.set(0, -0.32, 0.14);
+const tip = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.07, 12), new THREE.MeshBasicMaterial({ color: 0x22c55e })); tip.rotation.x = Math.PI / 2; tip.position.set(0, -0.32, 0.30);
+forearmR.add(marker); forearmR.add(tip); armR.add(forearmR);
+armR.rotation.x = -0.75; armR.rotation.z = 0.22; forearmR.rotation.x = -0.55;
+robot.add(armR); scene.add(robot);
 
-// MARKER in the robot's hand!
-const marker = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.28, 12), new THREE.MeshStandardMaterial({ color: 0x0ea5e9, metalness: 0.4 }));
-marker.rotation.x = Math.PI / 2;
-marker.position.set(0, -0.32, 0.14);
-const tip = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.07, 12), new THREE.MeshBasicMaterial({ color: 0x22c55e }));
-tip.rotation.x = Math.PI / 2;
-tip.position.set(0, -0.32, 0.30);
-forearmR.add(marker); forearmR.add(tip);
-
-armR.add(forearmR);
-armR.rotation.x = -0.75;
-armR.rotation.z = 0.22;
-forearmR.rotation.x = -0.55;
-robot.add(armR);
-
-scene.add(robot);
-
-// ---------------------------------------------------------------------------
-// REAL-LIFE 3D TEACHING OBJECTS (FLOATING ON HOLOGRAM PEDESTAL)
-// ---------------------------------------------------------------------------
-const pedestal = new THREE.Mesh(
-  new THREE.CylinderGeometry(0.55, 0.65, 0.16, 32),
-  new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.7, roughness: 0.25 })
-);
-pedestal.position.set(2.15, 0.08, 0.55);
-scene.add(pedestal);
-const pedGlow = new THREE.Mesh(
-  new THREE.RingGeometry(0.45, 0.54, 32),
-  new THREE.MeshBasicMaterial({ color: 0x22c55e, side: THREE.DoubleSide })
-);
-pedGlow.rotation.x = -Math.PI / 2; pedGlow.position.set(2.15, 0.17, 0.55); scene.add(pedGlow);
-
-const objGroup = new THREE.Group();
-objGroup.position.set(2.15, 1.15, 0.55);
-
+// REAL-LIFE 3D TEACHING OBJECTS
+const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.65, 0.16, 32), new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.7 })); pedestal.position.set(2.15, 0.08, 0.55); scene.add(pedestal);
+const pedGlow = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.54, 32), new THREE.MeshBasicMaterial({ color: 0x22c55e, side: THREE.DoubleSide })); pedGlow.rotation.x = -Math.PI / 2; pedGlow.position.set(2.15, 0.17, 0.55); scene.add(pedGlow);
+const objGroup = new THREE.Group(); objGroup.position.set(2.15, 1.15, 0.55);
 if (OBJ_MODE === 'solar') {
-  const sun = new THREE.Mesh(new THREE.SphereGeometry(0.24, 24, 20), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
-  objGroup.add(sun);
-  const earth = new THREE.Mesh(new THREE.SphereGeometry(0.1, 20, 16), new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.4 }));
-  earth.position.x = 0.52; objGroup.add(earth);
-  const saturn = new THREE.Mesh(new THREE.SphereGeometry(0.13, 20, 16), new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.5 }));
-  saturn.position.set(-0.56, 0.12, 0.25);
-  const sRing = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.025, 8, 32), new THREE.MeshBasicMaterial({ color: 0xfde68a }));
-  sRing.rotation.x = 1.1; saturn.add(sRing); objGroup.add(saturn);
+  objGroup.add(new THREE.Mesh(new THREE.SphereGeometry(0.24, 24, 20), new THREE.MeshBasicMaterial({ color: 0xfacc15 })));
+  const earth = new THREE.Mesh(new THREE.SphereGeometry(0.1, 20, 16), new THREE.MeshStandardMaterial({ color: 0x0ea5e9 })); earth.position.x = 0.52; objGroup.add(earth);
+  const saturn = new THREE.Mesh(new THREE.SphereGeometry(0.13, 20, 16), new THREE.MeshStandardMaterial({ color: 0xf59e0b })); saturn.position.set(-0.56, 0.12, 0.25);
+  const sRing = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.025, 8, 32), new THREE.MeshBasicMaterial({ color: 0xfde68a })); sRing.rotation.x = 1.1; saturn.add(sRing); objGroup.add(saturn);
 } else if (OBJ_MODE === 'prism') {
-  const prism = new THREE.Mesh(
-    new THREE.ConeGeometry(0.42, 0.65, 3),
-    new THREE.MeshPhysicalMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.62, roughness: 0.08, metalness: 0.1 })
-  );
-  objGroup.add(prism);
-  const colors = [0xef4444, 0xf97316, 0xfacc15, 0x22c55e, 0x0ea5e9, 0x8b5cf6];
-  colors.forEach((col, i) => {
-    const ray = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.72, 8), new THREE.MeshBasicMaterial({ color: col }));
-    ray.rotation.z = -1.25 - i * 0.08; ray.position.set(0.45, -0.05 - i * 0.06, 0);
-    objGroup.add(ray);
+  objGroup.add(new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.65, 3), new THREE.MeshPhysicalMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.65, roughness: 0.08 })));
+  [0xef4444, 0xf97316, 0xfacc15, 0x22c55e, 0x0ea5e9, 0x8b5cf6].forEach((c, i) => {
+    const r = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.72, 8), new THREE.MeshBasicMaterial({ color: c }));
+    r.rotation.z = -1.25 - i * 0.08; r.position.set(0.45, -0.05 - i * 0.06, 0); objGroup.add(r);
   });
 } else if (OBJ_MODE === 'atom') {
-  const nuc = new THREE.Mesh(new THREE.SphereGeometry(0.16, 20, 16), new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0xbe123c, emissiveIntensity: 0.6 }));
-  objGroup.add(nuc);
+  objGroup.add(new THREE.Mesh(new THREE.SphereGeometry(0.16, 20, 16), new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0xbe123c, emissiveIntensity: 0.6 })));
   [0, 1.05, 2.1].forEach((rot, idx) => {
-    const orb = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.014, 10, 40), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
-    orb.rotation.set(rot, idx * 0.9, 0.4);
-    const elec = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 10), new THREE.MeshBasicMaterial({ color: 0x22c55e }));
-    elec.position.set(0.48, 0, 0); orb.add(elec); objGroup.add(orb);
+    const orb = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.014, 10, 40), new THREE.MeshBasicMaterial({ color: 0x38bdf8 })); orb.rotation.set(rot, idx * 0.9, 0.4);
+    const e = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 10), new THREE.MeshBasicMaterial({ color: 0x22c55e })); e.position.set(0.48, 0, 0); orb.add(e); objGroup.add(orb);
   });
 } else if (OBJ_MODE === 'cell') {
-  const mem = new THREE.Mesh(new THREE.SphereGeometry(0.44, 24, 20), new THREE.MeshStandardMaterial({ color: 0x22c55e, transparent: true, opacity: 0.42 }));
-  objGroup.add(mem);
-  const nuc = new THREE.Mesh(new THREE.SphereGeometry(0.16, 18, 16), new THREE.MeshStandardMaterial({ color: 0xa855f7 }));
-  objGroup.add(nuc);
-  for (let i = 0; i < 6; i++) {
-    const org = new THREE.Mesh(new THREE.CapsuleGeometry(0.04, 0.08, 6, 10), new THREE.MeshStandardMaterial({ color: 0xf59e0b }));
-    org.position.set(Math.cos(i) * 0.27, Math.sin(i * 1.7) * 0.22, Math.sin(i) * 0.25);
-    objGroup.add(org);
-  }
+  objGroup.add(new THREE.Mesh(new THREE.SphereGeometry(0.44, 24, 20), new THREE.MeshStandardMaterial({ color: 0x22c55e, transparent: true, opacity: 0.42 })));
+  objGroup.add(new THREE.Mesh(new THREE.SphereGeometry(0.16, 18, 16), new THREE.MeshStandardMaterial({ color: 0xa855f7 })));
+  for (let i = 0; i < 6; i++) { const o = new THREE.Mesh(new THREE.CapsuleGeometry(0.04, 0.08, 6, 10), new THREE.MeshStandardMaterial({ color: 0xf59e0b })); o.position.set(Math.cos(i) * 0.27, Math.sin(i * 1.7) * 0.22, Math.sin(i) * 0.25); objGroup.add(o); }
 } else if (OBJ_MODE === 'geometry') {
-  const cube = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.42), new THREE.MeshStandardMaterial({ color: 0x0ea5e9, wireframe: false, transparent: true, opacity: 0.85 }));
-  cube.position.x = -0.22; objGroup.add(cube);
-  const pyr = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.5, 4), new THREE.MeshStandardMaterial({ color: 0x22c55e }));
-  pyr.position.x = 0.28; objGroup.add(pyr);
+  const cube = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.42), new THREE.MeshStandardMaterial({ color: 0x0ea5e9, transparent: true, opacity: 0.85 })); cube.position.x = -0.22; objGroup.add(cube);
+  const pyr = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.5, 4), new THREE.MeshStandardMaterial({ color: 0x22c55e })); pyr.position.x = 0.28; objGroup.add(pyr);
 } else if (OBJ_MODE === 'physics') {
-  const magnet = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.075, 14, 28, Math.PI * 1.35), new THREE.MeshStandardMaterial({ color: 0xef4444 }));
-  objGroup.add(magnet);
-  const wave = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.015, 8, 40), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
-  wave.rotation.x = Math.PI / 2; objGroup.add(wave);
+  objGroup.add(new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.075, 14, 28, Math.PI * 1.35), new THREE.MeshStandardMaterial({ color: 0xef4444 })));
+  const wv = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.015, 8, 40), new THREE.MeshBasicMaterial({ color: 0x38bdf8 })); wv.rotation.x = Math.PI / 2; objGroup.add(wv);
 } else {
-  const globe = new THREE.Mesh(new THREE.SphereGeometry(0.38, 28, 22), new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.35, metalness: 0.2 }));
-  objGroup.add(globe);
-  const wire = new THREE.Mesh(new THREE.SphereGeometry(0.41, 12, 10), new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true }));
-  objGroup.add(wire);
+  objGroup.add(new THREE.Mesh(new THREE.SphereGeometry(0.38, 28, 22), new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.35 })));
+  objGroup.add(new THREE.Mesh(new THREE.SphereGeometry(0.41, 12, 10), new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true })));
 }
 scene.add(objGroup);
 
-// ---------------------------------------------------------------------------
-// SPEECH + WRITING + ANIMATION LOOP
-// ---------------------------------------------------------------------------
-let isTalking = false;
-let isWriting = false;
-
+let isTalking = false, isWriting = false;
 function speakLesson() {
   if (!('speechSynthesis' in window)) return;
   speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(SPEAK_TEXT.slice(0, 900));
-  u.lang = LOCALE;
+  const u = new SpeechSynthesisUtterance(SPEAK_TEXT.slice(0, 900)); u.lang = LOCALE;
   const vs = speechSynthesis.getVoices(), p = LOCALE.split('-')[0].toLowerCase();
-  const match = vs.find(v => v.lang && v.lang.toLowerCase() === LOCALE.toLowerCase())
-             || vs.find(v => v.lang && v.lang.toLowerCase().startsWith(p))
-             || vs[0];
-  if (match) u.voice = match;
-  u.pitch = GENDER === 'Male' ? 0.92 : 1.08;
-  u.rate = 0.98;
+  const m = vs.find(v => v.lang && v.lang.toLowerCase() === LOCALE.toLowerCase()) || vs.find(v => v.lang && v.lang.toLowerCase().startsWith(p)) || vs[0];
+  if (m) u.voice = m;
+  u.pitch = GENDER === 'Male' ? 0.92 : 1.08; u.rate = 0.98;
   u.onstart = () => { isTalking = true; isWriting = true; writeProgress = 0.02; document.getElementById('capBox').textContent = SPEAK_TEXT.slice(0, 220); };
   u.onend = () => { isTalking = false; isWriting = false; drawBoard(1.0); };
   u.onerror = () => { isTalking = false; isWriting = false; };
   speechSynthesis.speak(u);
 }
-
 document.getElementById('btnSpeak').onclick = speakLesson;
 document.getElementById('btnStop').onclick = () => { speechSynthesis.cancel(); isTalking = false; isWriting = false; };
 document.getElementById('btnWrite').onclick = () => { isWriting = true; writeProgress = 0.02; };
 if (AUTO_SPEAK) setTimeout(speakLesson, 350);
 
-function resize() {
-  const w = canvas.parentElement.clientWidth || 800;
-  const h = canvas.parentElement.clientHeight || __H__;
-  renderer.setSize(w, h, false);
-  camera.aspect = w / h;
-  camera.updateProjectionMatrix();
-}
+function resize() { const w = canvas.parentElement.clientWidth || 800, h = canvas.parentElement.clientHeight || __H__; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
-  const t = clock.elapsedTime;
-  controls.update();
-
-  // Rotate real-life 3D teaching object gently
-  objGroup.rotation.y = t * 0.65;
-  objGroup.position.y = 1.15 + Math.sin(t * 2.0) * 0.09;
-
-  // Natural blinking
-  const blink = (t % 4.5 > 4.35) ? 0.12 : 1.0;
-  eyeL.scale.y = blink; eyeR.scale.y = blink;
-
-  // Smile / talking mouth movement
-  if (isTalking) {
-    smile.scale.y = 1.0 + Math.abs(Math.sin(t * 14)) * 0.9;
-    headGroup.rotation.y = 0.18 + Math.sin(t * 2.2) * 0.14;
-  } else {
-    smile.scale.y = 1.0;
-    headGroup.rotation.y = 0.12 + Math.sin(t * 0.8) * 0.06;
-  }
-
-  // Robot marker arm writes smoothly across whiteboard!
+  const t = clock.elapsedTime; controls.update();
+  objGroup.rotation.y = t * 0.65; objGroup.position.y = 1.15 + Math.sin(t * 2.0) * 0.09;
+  const blink = (t % 4.5 > 4.35) ? 0.12 : 1.0; eyeL.scale.y = blink; eyeR.scale.y = blink;
+  smile.scale.y = isTalking ? (1.0 + Math.abs(Math.sin(t * 14)) * 0.9) : 1.0;
+  headGroup.rotation.y = isTalking ? (0.18 + Math.sin(t * 2.2) * 0.14) : (0.12 + Math.sin(t * 0.8) * 0.06);
   if (isWriting) {
-    writeProgress = Math.min(1.0, writeProgress + 0.0045);
-    drawBoard(writeProgress);
-    armR.rotation.x = -1.25 + Math.sin(t * 9) * 0.18;
-    armR.rotation.z = 0.35 + Math.cos(t * 6) * 0.22;
+    writeProgress = Math.min(1.0, writeProgress + 0.0045); drawBoard(writeProgress);
+    armR.rotation.x = -1.25 + Math.sin(t * 9) * 0.18; armR.rotation.z = 0.35 + Math.cos(t * 6) * 0.22;
     if (writeProgress >= 1.0 && !isTalking) isWriting = false;
   } else {
-    armR.rotation.x = -0.68 + Math.sin(t * 1.4) * 0.08;
-    armR.rotation.z = 0.22 + Math.cos(t * 1.2) * 0.05;
+    armR.rotation.x = -0.68 + Math.sin(t * 1.4) * 0.08; armR.rotation.z = 0.22 + Math.cos(t * 1.2) * 0.05;
   }
-
   renderer.render(scene, camera);
 });
 </script>
 </body>
 </html>
 """
-    filled = (
+    components.html(
         html.replace("__H__", str(height))
             .replace("__OBJLABEL__", resolved_obj.upper())
             .replace("__TEXT__", json.dumps(clean_exp))
@@ -1032,13 +798,13 @@ renderer.setAnimationLoop(() => {
             .replace("__LOCALE__", json.dumps(lang_code))
             .replace("__GENDER__", json.dumps(voice_gender))
             .replace("__OBJMODE__", json.dumps(resolved_obj))
-            .replace("__AUTOSPEAK__", "true" if auto_speak else "false")
+            .replace("__AUTOSPEAK__", "true" if auto_speak else "false"),
+        height=height + 8,
     )
-    components.html(filled, height=height + 8)
 
 
 # -----------------------------------------------------------------------------
-# SERVER-SIDE AI LAYER (GROQ + TAVILY + WHISPER)
+# SERVER-SIDE AI LAYER (UPDATED FOR ACTIVE GROQ 2026 MODELS + AUTO-FALLBACK)
 # -----------------------------------------------------------------------------
 def extract_json(raw: str) -> Optional[Dict[str, Any]]:
     try: return json.loads(raw)
@@ -1064,17 +830,53 @@ def tavily_facts(query: str) -> str:
     except Exception: return ""
 
 
-def groq_chat(messages: List[Dict[str, Any]], model: str = TEXT_MODEL, temperature: float = 0.65, max_tokens: int = 1100, json_mode: bool = False) -> str:
-    if not GROQ_KEY: return "GROQ_API_KEY is missing. Set it in .streamlit/secrets.toml or environment variables."
-    body: Dict[str, Any] = {"model": model, "messages": messages, "temperature": temperature, "max_tokens": max_tokens}
-    if json_mode: body["response_format"] = {"type": "json_object"}
-    try:
-        req = urllib.request.Request("https://api.groq.com/openai/v1/chat/completions", data=json.dumps(body).encode("utf-8"),
-                                     headers={"Content-Type": "application/json", "Authorization": f"Bearer {GROQ_KEY}", "User-Agent": "LEARNIVERSE-3D/4.0"})
-        with urllib.request.urlopen(req, timeout=45) as r:
-            return str(json.loads(r.read().decode("utf-8"))["choices"][0]["message"]["content"])
-    except urllib.error.HTTPError as e: return f"API error ({e.code}): {e.read().decode('utf-8', errors='ignore')[:220]}"
-    except Exception as e: return f"Connection problem: {e}"
+def groq_chat(
+    messages: List[Dict[str, Any]],
+    model: str = TEXT_MODEL,
+    temperature: float = 0.65,
+    max_tokens: int = 1100,
+    json_mode: bool = False,
+) -> str:
+    if not GROQ_KEY:
+        return "GROQ_API_KEY is missing. Add it to .streamlit/secrets.toml or environment variables."
+
+    models_to_try = [model] if model == VISION_MODEL else [model, "openai/gpt-oss-20b", "qwen/qwen3.8-27b"]
+    last_err = ""
+
+    for m in models_to_try:
+        for use_json in ([True, False] if json_mode else [False]):
+            body: Dict[str, Any] = {
+                "model": m,
+                "messages": messages,
+                "temperature": temperature,
+                "max_tokens": max_tokens,
+            }
+            if use_json:
+                body["response_format"] = {"type": "json_object"}
+            try:
+                req = urllib.request.Request(
+                    "https://api.groq.com/openai/v1/chat/completions",
+                    data=json.dumps(body).encode("utf-8"),
+                    headers={
+                        "Content-Type": "application/json",
+                        "Accept": "application/json",
+                        "Authorization": f"Bearer {GROQ_KEY}",
+                        "User-Agent": "Mozilla/5.0",
+                    },
+                )
+                with urllib.request.urlopen(req, timeout=45) as r:
+                    return str(json.loads(r.read().decode("utf-8"))["choices"][0]["message"]["content"])
+            except urllib.error.HTTPError as e:
+                detail = e.read().decode("utf-8", errors="ignore")[:300]
+                last_err = f"API error ({e.code}) on {m}: {detail}"
+                if e.code == 401:
+                    return "Invalid GROQ_API_KEY (401). Generate a fresh key in Groq Console and update secrets/env."
+                if e.code == 429:
+                    return "Rate limit reached (429). Wait 15–30 seconds and try again."
+            except Exception as e:
+                last_err = f"Connection problem: {e}"
+
+    return last_err
 
 
 def groq_transcribe(audio_bytes: bytes, filename: str = "voice.wav", lang_hint: str = "") -> str:
@@ -1086,7 +888,7 @@ def groq_transcribe(audio_bytes: bytes, filename: str = "voice.wav", lang_hint: 
     parts.append((f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{filename}"\r\nContent-Type: application/octet-stream\r\n\r\n').encode("utf-8") + audio_bytes + f"\r\n--{boundary}--\r\n".encode("utf-8"))
     try:
         req = urllib.request.Request("https://api.groq.com/openai/v1/audio/transcriptions", data=b"".join(parts),
-                                     headers={"Content-Type": f"multipart/form-data; boundary={boundary}", "Authorization": f"Bearer {GROQ_KEY}"})
+                                     headers={"Content-Type": f"multipart/form-data; boundary={boundary}", "Authorization": f"Bearer {GROQ_KEY}", "User-Agent": "Mozilla/5.0"})
         with urllib.request.urlopen(req, timeout=35) as r:
             return str(json.loads(r.read().decode("utf-8")).get("text", "")).strip()
     except Exception: return ""
@@ -1122,7 +924,7 @@ def teach_with_memory(sid: str, prompt: str, mode: str = "type", image_bytes: Op
         msgs.append({"role": "user", "content": prompt + (f"\n\nFacts:\n{facts[:1200]}" if facts else "")})
         raw = groq_chat(msgs, model=TEXT_MODEL)
     reply = clean_text(raw)
-    if not reply.startswith(("API error", "Connection problem", "GROQ_API_KEY")):
+    if not reply.startswith(("API error", "Connection problem", "GROQ_API_KEY", "Invalid GROQ_API_KEY", "Rate limit")):
         increment_daily_usage(sid)
         award_reward(sid, xp_gain=10, gems_gain=2)
         save_message(sid, mode, "user", prompt, topic_label or prompt[:60])
@@ -1134,7 +936,7 @@ def teach_with_memory(sid: str, prompt: str, mode: str = "type", image_bytes: Op
 def generate_custom_syllabus(grade: str, board: str, language: str) -> Optional[Dict[str, List[str]]]:
     raw = groq_chat(
         [{"role": "system", "content": "Output strictly valid JSON object mapping subject names to lists of chapter titles."},
-         {"role": "user", "content": f"Complete core syllabus for {grade}, {board} curriculum, titles in {language}. Return 4 subjects with 6-8 chapters each."}],
+         {"role": "user", "content": f"Complete core syllabus JSON for {grade}, {board} curriculum, titles in {language}. Return 4 subjects with 6-8 chapters each."}],
         temperature=0.3, max_tokens=1400, json_mode=True,
     )
     d = extract_json(raw)
@@ -1144,7 +946,7 @@ def generate_custom_syllabus(grade: str, board: str, language: str) -> Optional[
 def generate_bite_lesson(s: Dict[str, Any], topic: str, num_steps: int = 4) -> Optional[Dict[str, Any]]:
     raw = groq_chat(
         [{"role": "system", "content": "Output strictly valid JSON only."},
-         {"role": "user", "content": f"Duolingo-style lesson for '{topic}' ({s['grade']}, {s['board']}, {s['language']}). "
+         {"role": "user", "content": f"Duolingo-style JSON lesson for '{topic}' ({s['grade']}, {s['board']}, {s['language']}). "
           f"JSON: {{\"topic\":\"...\",\"hook\":\"real-life example\",\"steps\":[{{\"q\":\"...\",\"options\":[\"A\",\"B\",\"C\",\"D\"],\"answer_index\":0,\"tip\":\"...\"}}]}} with {num_steps} steps."}],
         temperature=0.45, max_tokens=1500, json_mode=True,
     )
@@ -1154,7 +956,7 @@ def generate_bite_lesson(s: Dict[str, Any], topic: str, num_steps: int = 4) -> O
 def generate_exam_paper(s: Dict[str, Any], topic: str, num_q: int = 5) -> Optional[Dict[str, Any]]:
     raw = groq_chat(
         [{"role": "system", "content": "Output strictly valid JSON only."},
-         {"role": "user", "content": f"{num_q}-question MCQ mock test on '{topic}' ({s['grade']}, {s['board']}, {s['language']}). "
+         {"role": "user", "content": f"{num_q}-question MCQ mock test JSON on '{topic}' ({s['grade']}, {s['board']}, {s['language']}). "
           'JSON: {"topic":"...","questions":[{"q":"...","options":["A) ...","B) ...","C) ...","D) ..."],"answer_index":0,"explanation":"..."}]}'}],
         temperature=0.4, max_tokens=1500, json_mode=True,
     )
@@ -1164,7 +966,7 @@ def generate_exam_paper(s: Dict[str, Any], topic: str, num_q: int = 5) -> Option
 def generate_flashcards(s: Dict[str, Any], topic: str, count: int = 5) -> List[Dict[str, str]]:
     d = extract_json(groq_chat(
         [{"role": "system", "content": "Output strictly valid JSON only."},
-         {"role": "user", "content": f"{count} flashcards with catchy mnemonics for '{topic}' ({s['grade']}, {s['language']}). "
+         {"role": "user", "content": f"{count} flashcards JSON with catchy mnemonics for '{topic}' ({s['grade']}, {s['language']}). "
           'JSON: {"cards":[{"front":"...","back":"...","mnemonic":"..."}]}'}],
         temperature=0.55, max_tokens=1200, json_mode=True,
     ))
@@ -1271,7 +1073,6 @@ with st.sidebar:
     st.caption(f"Groq: {'✅' if GROQ_KEY else '❌ Missing'} | Tavily: {'✅' if TAVILY_KEY else '⚠️ Optional'}")
 
 S = load_student(student_id)
-lvl, lvl_xp, lvl_max = compute_level(int(S.get("xp", 0)))
 league_name, league_icon = compute_league(int(S.get("xp", 0)))
 sfx_on = bool(S.get("sound_fx", 1))
 syllabus = get_student_syllabus(S)
@@ -1301,13 +1102,13 @@ tabs = st.tabs([
 ])
 
 # =============================================================================
-# TAB 1: COMPLETE ALL-SUBJECTS SYLLABUS (EVERY SUBJECT & CHAPTER VISIBLE!)
+# TAB 1: COMPLETE ALL-SUBJECTS SYLLABUS
 # =============================================================================
 with tabs[0]:
     total_ch = sum(len(v) for v in syllabus.values())
     done_nodes = get_completed_nodes(student_id)
     st.markdown(f"### 📚 Complete {S['grade']} ({S['board']}) Syllabus — {len(syllabus)} Subjects, {total_ch} Chapters")
-    st.caption("Click **3D Teach** to open the chapter in the 3D Video Call Studio with the Human AI Robot, whiteboard, and 3D model — or **Quiz** for a Duolingo-style XP lesson.")
+    st.caption("Click **3D Teach** to load any chapter into the 3D Video Call Studio — or **Quiz** for a Duolingo-style XP lesson.")
 
     if GROQ_KEY and st.button("🔄 Regenerate Full Syllabus with AI"):
         with st.spinner("Refreshing full syllabus..."):
@@ -1334,9 +1135,9 @@ with tabs[0]:
                 st.session_state["studio_topic"] = f"{sub}: {ch}"
                 st.session_state["studio_text"] = ans
                 st.session_state["studio_autospeak"] = True
-                st.success(f"Loaded '{ch}'! Click the **📹 3D Video Call Studio** tab to watch LEARNI explain it on the 3D whiteboard!")
+                st.success(f"Loaded '{ch}'! Open **📹 3D Video Call Studio** to watch LEARNI explain it on the 3D whiteboard!")
             if c_qz.button("⚡ Quiz", key=f"qz_{sub}_{idx}", type="secondary" if nid in done_nodes else "primary", use_container_width=True):
-                with st.spinner(f"Building Duolingo-style quiz for {ch}..."):
+                with st.spinner(f"Building quiz for {ch}..."):
                     les = generate_bite_lesson(S, f"{S['grade']} {sub}: {ch}", num_steps=4)
                 if les and les.get("steps"):
                     st.session_state["active_lesson"] = les
@@ -1346,7 +1147,6 @@ with tabs[0]:
                     st.session_state["ls_fb"] = None
                     st.rerun()
 
-    # Inline Duolingo-style lesson runner
     les = st.session_state.get("active_lesson")
     if les and les.get("steps"):
         st.divider()
@@ -1387,18 +1187,14 @@ with tabs[0]:
                 st.rerun()
 
 # =============================================================================
-# TAB 2: 3D VIDEO CALL STUDIO (FULL-BODY ROBOT + WHITEBOARD + 3D OBJECTS)
+# TAB 2: 3D VIDEO CALL STUDIO
 # =============================================================================
 with tabs[1]:
     top_l, top_r = st.columns([3, 1.5])
     with top_l:
         st.markdown("### 📹 Live 3D Video Call Studio")
     with top_r:
-        obj_choice = st.selectbox(
-            "3D Teaching Object:",
-            ["auto", "solar", "prism", "atom", "cell", "geometry", "physics", "globe"],
-            help="Auto picks a matching 3D object based on your topic!",
-        )
+        obj_choice = st.selectbox("3D Teaching Object:", ["auto", "solar", "prism", "atom", "cell", "geometry", "physics", "globe"])
 
     topic_show = st.session_state.get("studio_topic") or S.get("last_topic") or f"{S['grade']} Interactive Lesson"
     text_show = st.session_state.get("studio_text") or (
@@ -1409,20 +1205,15 @@ with tabs[1]:
     auto_sp = bool(st.session_state.pop("studio_autospeak", False))
 
     render_3d_human_classroom(
-        explanation_text=text_show,
-        topic_title=topic_show,
-        obj_mode=obj_choice,
-        lang_code=lang_code,
-        voice_gender=voice,
-        student_name=S["name"],
-        auto_speak=auto_sp,
-        height=540,
+        explanation_text=text_show, topic_title=topic_show, obj_mode=obj_choice,
+        lang_code=lang_code, voice_gender=voice, student_name=S["name"],
+        auto_speak=auto_sp, height=540,
     )
 
     ask_way = st.radio("Ask LEARNI using:", ["Type", "Speak (Mic)", "Photo of Question"], horizontal=True)
     p_txt, img_b, img_t, go = "", None, None, False
     if ask_way == "Type":
-        p_txt = st.text_input(f"Ask in {language} (LEARNI writes it on the 3D whiteboard!):", placeholder="e.g., Explain refraction through a glass prism...")
+        p_txt = st.text_input(f"Ask in {language}:", placeholder="e.g., Explain refraction through a glass prism...")
         go = st.button("🚀 Explain on 3D Whiteboard (+10 XP)", type="primary")
     elif ask_way == "Speak (Mic)":
         aud = st.audio_input("Record your voice")
