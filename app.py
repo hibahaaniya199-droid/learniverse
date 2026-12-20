@@ -164,7 +164,7 @@ with tabs[4]:
         from streamlit_drawable_canvas import st_canvas
         canvas = st_canvas(stroke_width=3, stroke_color="#2563eb",
                            background_color="#ffffff", height=350, width=700,
-                           drawing_mode="freedraw", key="learniverse_canvas")
+                           drawing_mode="freedraw", key="learniverse_canvas", return_image_data=True)
         if canvas.image_data is not None:
             st.caption("Your drawing is visible above. Saving and AI interpretation can be added as a next step.")
     except ImportError:
