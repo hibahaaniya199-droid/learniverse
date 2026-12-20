@@ -344,45 +344,41 @@ window.showExample=function(type){
  }
  exampleGroup.scale.set(0.01,0.01,0.01);
 };
-function bone(n){let b=null;model.traverse(o=>{if(o.isBone&&(o.name===n||o.name.endsWith(n)))b=o});return b}
-new GLTFLoader().load('https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/Michelle.glb',g=>{
- model=g.scene;model.position.x=-0.42;scene.add(model);
- model.traverse(o=>{if(o.isMesh&&/glass|spec|sunglass|eyewear/i.test(o.name))o.visible=false});
- ['Hips','Spine','Head','LeftArm','RightArm','LeftForeArm','RightForeArm','LeftUpLeg','RightUpLeg','LeftLeg','RightLeg'].forEach(n=>bones[n]=bone(n));
- if(bones.LeftArm)bones.LeftArm.rotation.z+=1.18;
- if(bones.RightArm)bones.RightArm.rotation.z-=1.18;
- Object.keys(bones).forEach(n=>{if(bones[n])rest[n]=bones[n].rotation.clone()});
+
+let mixer=null,actions={},current=null;
+function play(name){
+ if(!actions[name]||current===name)return;
+ let next=actions[name];next.reset().fadeIn(0.35).play();
+ if(current&&actions[current])actions[current].fadeOut(0.35);
+ current=name;
+}
+new GLTFLoader().load('https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/RobotExpressive/RobotExpressive.glb',g=>{
+ model=g.scene;model.position.x=-0.42;model.scale.set(0.62,0.62,0.62);scene.add(model);
+ mixer=new THREE.AnimationMixer(model);
+ g.animations.forEach(clip=>{actions[clip.name]=mixer.clipAction(clip)});
+ play('Idle');
+ setTimeout(()=>{play('Wave');setTimeout(()=>play('Idle'),2200)},600);
  document.getElementById('loading').style.display='none';
 },undefined,()=>{document.getElementById('loading').textContent='LEARNI could not load. Refresh.'});
 window.walkTo=function(where){
  document.getElementById('wrap').style.left=where==='board'?'34%':'6%';
- walking=true;
+ walking=true;play('Walking');
  if(model)model.rotation.y=where==='board'?Math.PI/2:-Math.PI/2;
- setTimeout(()=>{walking=false;if(model)model.rotation.y=where==='board'?0.35:0},2350);
+ setTimeout(()=>{walking=false;if(model)model.rotation.y=where==='board'?0.35:0;play(window.avatarTalking?'Idle':'Idle')},2350);
 };
 function resize(){let w=canvas.clientWidth||390;renderer.setSize(w,545,false);camera.aspect=w/545;camera.updateProjectionMatrix()}
 addEventListener('resize',resize);resize();
 renderer.setAnimationLoop(()=>{
- let t=clock.getElapsedTime();
- if(exampleGroup.scale.x<1){let s=Math.min(1,exampleGroup.scale.x+0.035);exampleGroup.scale.set(s,s,s)}
+ let t=clock.getElapsedTime(),dt=Math.min(clock.getDelta(),0.05);
+ if(mixer)mixer.update(dt);
+ if(exampleGroup.scale.x<1){let sc=Math.min(1,exampleGroup.scale.x+0.035);exampleGroup.scale.set(sc,sc,sc)}
  exampleGroup.rotation.y=Math.sin(t*0.8)*0.28;
  exampleGroup.position.y=Math.sin(t*1.7)*0.035;
- exampleGroup.children.forEach(c=>{if(c.name==='pulse'){let s=1+Math.sin(t*5)*0.06;c.scale.set(s,s*1.12,s*0.82)}if(c.name==='hand')c.rotation.z=-1.2-t*0.5});
- if(model){
-  let sw=walking?Math.sin(t*7.2):0;
-  if(bones.LeftUpLeg)bones.LeftUpLeg.rotation.x=rest.LeftUpLeg.x+sw*0.62;
-  if(bones.RightUpLeg)bones.RightUpLeg.rotation.x=rest.RightUpLeg.x-sw*0.62;
-  if(bones.LeftLeg)bones.LeftLeg.rotation.x=rest.LeftLeg.x+Math.max(0,-sw)*0.88;
-  if(bones.RightLeg)bones.RightLeg.rotation.x=rest.RightLeg.x+Math.max(0,sw)*0.88;
-  if(bones.LeftArm)bones.LeftArm.rotation.x=rest.LeftArm.x-sw*0.5;
-  if(bones.RightArm){
-   let gesture=window.avatarWriting?-0.38+Math.sin(t*9)*0.07:window.avatarTalking?-0.14+Math.sin(t*5)*0.09:sw*0.45;
-   bones.RightArm.rotation.x=rest.RightArm.x+gesture;
-  }
-  if(bones.RightForeArm)bones.RightForeArm.rotation.x=rest.RightForeArm.x+(window.avatarWriting?-0.28+Math.sin(t*11)*0.08:window.avatarTalking?-0.18+Math.sin(t*6)*0.07:0);
-  if(bones.Head){bones.Head.rotation.y=(window.lookingAtExample?0.42:Math.sin(t*0.7)*0.09);bones.Head.rotation.x=window.avatarListening?Math.sin(t*2.2)*0.05:0}
-  if(bones.Spine)bones.Spine.rotation.x=rest.Spine.x+Math.sin(t*1.6)*0.025;
-  model.position.y=walking?Math.abs(Math.sin(t*7.2))*0.045:Math.sin(t*1.6)*0.012;model.rotation.z=walking?0:Math.sin(t*0.55)*0.012;
+ exampleGroup.children.forEach(c=>{if(c.name==='pulse'){let sc=1+Math.sin(t*5)*0.06;c.scale.set(sc,sc*1.12,sc*0.82)}if(c.name==='hand')c.rotation.z=-1.2-t*0.5});
+ if(model&&!walking){
+   model.rotation.y=(window.lookingAtExample?0.55:0.12)+Math.sin(t*0.6)*0.05;
+   if(window.avatarListening&&actions['Yes']&&current==='Idle')play('Yes');
+   if(!window.avatarListening&&current==='Yes')play('Idle');
  }
  renderer.render(scene,camera);
 });
