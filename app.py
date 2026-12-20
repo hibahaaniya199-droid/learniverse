@@ -36,6 +36,14 @@ def facts(q):
             print(e)
     return "Teach from general knowledge."
 
+def clean(t):
+    t = re.sub(r"\$+", "", str(t))
+    t = t.replace("\\", " ").replace("*", "").replace("#", "").replace("`", "")
+    t = re.sub(r"\^2\b", " squared", t)
+    t = re.sub(r"\^3\b", " cubed", t)
+    t = t.replace("^", " power ")
+    return re.sub(r"\s+", " ", t).strip()
+
 def teach(q, level, mood, history=""):
     f = facts(q)
     if not GROQ_KEY:
@@ -49,7 +57,8 @@ def teach(q, level, mood, history=""):
          f"If follow-up, continue same topic. "
          f"Reply ONLY JSON: {{\"steps\":[\"l1\",\"l2\",\"l3\",\"l4\",\"l5\",\"l6\"],\"example\":\"one word\"}} "
          f"6 short lines: real-life hook, simple meaning, real-life example, step by step, now you try, summary. "
-         f"example ONE of: {EXAMPLES}.")
+         f"example ONE of: {EXAMPLES}. NEVER use dollar signs, LaTeX, backslashes, asterisks or markdown. "
+         f"Write maths in plain words: x squared, square root of 2, 3 upon 4, theta. Board lines must be speakable plain text.")
     try:
         data = _json.dumps({"model":"llama-3.3-70b-versatile","messages":[{"role":"user","content":p}],"temperature":0.7,"max_tokens":1100})
         req = urllib.request.Request("https://api.groq.com/openai/v1/chat/completions", data=data.encode(),
@@ -57,7 +66,7 @@ def teach(q, level, mood, history=""):
         with urllib.request.urlopen(req, timeout=25) as r:
             a = _json.loads(r.read().decode())["choices"][0]["message"]["content"]
             d = _json.loads(re.search(r"\{.*\}", a, re.S).group(0))
-            steps = [str(x) for x in d.get("steps", []) if str(x).strip()][:6]
+            steps = [clean(x) for x in d.get("steps", []) if clean(x)][:6]
             ex = str(d.get("example", "balls")).lower().strip()
             if ex not in EXAMPLES.split():
                 ex = "balls"
@@ -162,7 +171,7 @@ function pickVoice(text){
 }
 function speak(text){
  return new Promise(done=>{
-  lastSpoken=text.toLowerCase();setSpeech(text);
+  text=text.replace(/\$+/g,"").replace(/\\/g," ").replace(/[*#`]/g,"").replace(/\^2\b/g," squared").replace(/\^/g," power ");lastSpoken=text.toLowerCase();setSpeech(text);
   try{
    speechSynthesis.cancel();
    let u=new SpeechSynthesisUtterance(text),p=pickVoice(text);
@@ -316,7 +325,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 const canvas=document.getElementById('avatar3d');
 const renderer=new THREE.WebGLRenderer({canvas,alpha:true,antialias:true});
 const scene=new THREE.Scene();
-const camera=new THREE.PerspectiveCamera(33,0.72,0.1,100);camera.position.set(0,1.42,4.55);camera.lookAt(0,0.95,0);
+const camera=new THREE.PerspectiveCamera(33,0.72,0.1,100);camera.position.set(0,1.35,5.2);camera.lookAt(0,0.88,0);
 scene.add(new THREE.HemisphereLight(0xffffff,0x334466,2.5));
 const key=new THREE.DirectionalLight(0xffffff,2.4);key.position.set(2,4,4);scene.add(key);
 const floor=new THREE.Mesh(new THREE.CircleGeometry(1.65,44),new THREE.MeshStandardMaterial({color:0x2c2c60}));
@@ -377,8 +386,8 @@ function play(name){
 new GLTFLoader().load('https://polyfork.dev/cdn/teen-player-37865e.glb',g=>{
  model=g.scene;
  let box=new THREE.Box3().setFromObject(model),size=new THREE.Vector3();box.getSize(size);
- let sc=1.62/(size.y||1.62);model.scale.set(sc,sc,sc);
- box=new THREE.Box3().setFromObject(model);model.position.y=-box.min.y;model.position.x=-0.42;
+ let sc=1.5/(size.y||1.5);model.scale.set(sc,sc,sc);
+ box=new THREE.Box3().setFromObject(model);model.position.y=-box.min.y;model.position.x=-0.38;model.rotation.y=0;
  scene.add(model);
  mixer=new THREE.AnimationMixer(model);
  g.animations.forEach(clip=>{actions[clip.name]=mixer.clipAction(clip)});
