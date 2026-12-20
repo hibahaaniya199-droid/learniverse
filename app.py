@@ -26,7 +26,7 @@ def teach(q,level,mood):
     f=facts(q)
     if not GROQ_KEY:
         return {"steps":[q,f[:700],"Real life example: connect it to your home.","Summary: "+f[:220]],"example":"balls"}
-    p=(f"You are LEARNI, a live human teacher in LEARNIVERSE by HAANIYA TECH. Teach LITERALLY ANYTHING to ANYONE. "
+    p=(f"You are LEARNI, a live human teacher in LEARNIVERSE by HAANIYA TECH. Teach LITERALLY ANYTHING to ANYONE. NCERT RULE: if topic is school syllabus, teach exactly NCERT textbook way: correct NCERT chapter concepts, definitions as in NCERT, in-text and exercise question style, board-exam important points, and say which class and chapter it belongs to. For Class 9-10 Science, Maths, Social Science, English, Hindi follow NCERT + CBSE board pattern. "
        f"Level: {level}. {MOOD.get(mood,MOOD['neutral'])} "
        f"LANGUAGE: reply in the SAME language and script as the question. Hinglish question = Hinglish reply. "
        f"Question: {q}. Facts: {f[:1500]}. "
@@ -109,7 +109,12 @@ button{border:0;border-radius:999px;padding:12px 18px;font-weight:800;cursor:poi
 <div class="row"><select id="level"><option>Anyone - Auto Level</option><option>Small Child</option><option>Grade 5</option><option>Grade 8</option><option>Grade 10</option><option>Grade 12</option><option>College</option><option>Adult</option><option>Expert / PHD</option></select></div>
 <div class="row" style="margin-top:9px"><input id="q" placeholder="Or type anything, in any language..." onkeydown="if(event.key==='Enter')sendMsg()">
 <button class="primary" onclick="sendMsg()">Teach Me</button></div>
-<div id="chat"></div></div>
+<div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:10px">
+<button class="ghost" onclick="sendDirect('NCERT Class 10 Science Light Reflection and Refraction')">NCERT 10 Science</button>
+<button class="ghost" onclick="sendDirect('NCERT Class 10 Maths Trigonometry')">NCERT 10 Maths</button>
+<button class="ghost" onclick="sendDirect('NCERT Class 10 Social Science Nationalism in India')">NCERT 10 SST</button>
+<button class="ghost" onclick="sendDirect('NCERT Class 9 Science Motion')">NCERT 9 Science</button>
+</div><div id="chat"></div></div>
 </section></main>
 
 <script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
@@ -156,12 +161,12 @@ function listenNow(){
  if(!SR){setSpeech("Voice talk needs Chrome. Please open in Chrome.");return}
  try{rec&&rec.stop()}catch(e){}
  rec=new SR();rec.lang="en-IN";rec.interimResults=true;rec.continuous=false;
- setState("● Listening...");
+ setState("● Listening...");window.avatarListening=true;
  rec.onresult=e=>{
   let txt="";for(let r of e.results)txt+=r[0].transcript;
   setSpeech("You: "+txt);
   if(e.results[e.results.length-1].isFinal&&txt.trim()&&txt.trim()!==lastHeard){
-   lastHeard=txt.trim();setState("● Thinking...");
+   lastHeard=txt.trim();window.avatarListening=false;setState("● Thinking...");
    try{rec.stop()}catch(err){}
    sendDirect(lastHeard);
   }
@@ -224,9 +229,11 @@ async function writeLine(text,y){
  pen.style.display="none";window.avatarWriting=false;
 }
 async function teachLive(steps,example){
+ if(window.showExample&&example!=="none"){window.showExample(example);window.lookingAtExample=true;
+  await speak("Look here first. See this real-life example. Now I will teach you from this.");}
  if(window.walkTo)window.walkTo("board");
- if(window.showExample)window.showExample(example);
  await new Promise(r=>setTimeout(r,2350));
+ window.lookingAtExample=false;
  bg();
  ctx.font="800 31px Arial";ctx.fillStyle="#6d28d9";
  ctx.fillText("LEARNI • "+mood.toUpperCase()+" MODE",34,48);
@@ -245,12 +252,26 @@ async function teachLive(steps,example){
 }
 /* TEACH */
 function addMsg(who,t){let d=document.createElement("div");d.className="msg "+(who==="You"?"user":"ai");d.textContent=(who==="You"?"You: ":"LEARNI: ")+t;let c=document.getElementById("chat");c.appendChild(d);c.scrollTop=c.scrollHeight}
+
+let lastSteps=[],lastExample="balls",lastQuestion="";
+async function voiceCommand(q){
+ let t=q.toLowerCase();
+ if(/clear (the )?board|board saaf/.test(t)){bg();await speak("Board cleared.");return true}
+ if(/walk to (the )?board|board ke paas/.test(t)){if(window.walkTo)window.walkTo("board");await speak("Coming to the board.");return true}
+ if(/come here|come to me|yahan aao|mere paas/.test(t)){if(window.walkTo)window.walkTo("left");await speak("I am here.");return true}
+ if(/^(stop|ruk jao|bas)$/.test(t.trim())){speechSynthesis.cancel();await speak("Okay, stopped.");return true}
+ if(/repeat|again|dobara/.test(t)&&lastSteps.length){await teachLive(lastSteps,lastExample);return true}
+ if(/give (me )?(an )?example|example do/.test(t)&&lastQuestion){await sendDirect(lastQuestion+" give only a real life example");return true}
+ if(/quiz me|test me|question pucho/.test(t)){await sendDirect("Quiz me one question at a time on "+(lastQuestion||"NCERT Class 10 Science")+" and wait for my answer");return true}
+ if(/ncert/.test(t)&&!/teach|explain|chapter|class/.test(t)){await speak("NCERT mode on. Tell me class, subject and chapter, like Class 10 Science Light chapter.");return true}
+ return false;
+}
 async function sendDirect(q){
- if(busy)return;busy=true;addMsg("You",q);setState("● Thinking...");
+ if(busy)return;busy=true;addMsg("You",q);if(await voiceCommand(q)){busy=false;if(talkMode)setTimeout(listenNow,500);return}lastQuestion=q;setState("● Thinking...");
  setSpeech("Your mood is "+mood+". Let me show you with a real-life example...");
  try{
   let r=await fetch("/api/ask",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({question:q,level:document.getElementById("level").value,mood:mood})});
-  let j=await r.json();addMsg("LEARNI",j.text);
+  let j=await r.json();addMsg("LEARNI",j.text);lastSteps=j.steps||[];lastExample=j.example||"balls";
   await teachLive(j.steps||[],j.example||"balls");
  }catch(e){await speak("Connection problem. Please try again.")}
  busy=false;setState(talkMode?"● Listening...":"");
@@ -355,13 +376,13 @@ renderer.setAnimationLoop(()=>{
   if(bones.RightLeg)bones.RightLeg.rotation.x=rest.RightLeg.x+Math.max(0,sw)*0.88;
   if(bones.LeftArm)bones.LeftArm.rotation.x=rest.LeftArm.x-sw*0.5;
   if(bones.RightArm){
-   let gesture=window.avatarWriting?-1.05+Math.sin(t*9)*0.16:window.avatarTalking?-0.42+Math.sin(t*5)*0.24:sw*0.5;
+   let gesture=window.avatarWriting?-0.38+Math.sin(t*9)*0.07:window.avatarTalking?-0.14+Math.sin(t*5)*0.09:sw*0.45;
    bones.RightArm.rotation.x=rest.RightArm.x+gesture;
   }
-  if(bones.RightForeArm)bones.RightForeArm.rotation.x=rest.RightForeArm.x+(window.avatarWriting?-0.35+Math.sin(t*11)*0.14:window.avatarTalking?-0.5+Math.sin(t*6)*0.16:0);
-  if(bones.Head)bones.Head.rotation.y=Math.sin(t*0.7)*0.09;
+  if(bones.RightForeArm)bones.RightForeArm.rotation.x=rest.RightForeArm.x+(window.avatarWriting?-0.28+Math.sin(t*11)*0.08:window.avatarTalking?-0.18+Math.sin(t*6)*0.07:0);
+  if(bones.Head){bones.Head.rotation.y=(window.lookingAtExample?0.42:Math.sin(t*0.7)*0.09);bones.Head.rotation.x=window.avatarListening?Math.sin(t*2.2)*0.05:0}
   if(bones.Spine)bones.Spine.rotation.x=rest.Spine.x+Math.sin(t*1.6)*0.025;
-  model.position.y=walking?Math.abs(Math.sin(t*7.2))*0.045:Math.sin(t*1.6)*0.012;
+  model.position.y=walking?Math.abs(Math.sin(t*7.2))*0.045:Math.sin(t*1.6)*0.012;model.rotation.z=walking?0:Math.sin(t*0.55)*0.012;
  }
  renderer.render(scene,camera);
 });
